@@ -14,6 +14,8 @@ import sys
 import time
 from urllib.parse import urlsplit
 import uuid
+import math
+import threading
 
 import httpx
 
@@ -35,6 +37,46 @@ class PendingIntegration(Denied): pass
 
 def require(condition, code):
     if not condition: raise Denied(code)
+
+
+def strict_json_bytes(value):
+    """No implicit datetime/UUID/object conversion or non-finite JSON numbers."""
+    def validate(v):
+        if v is None or type(v) in (str,bool,int):return
+        if type(v) is float:
+            if not math.isfinite(v):raise ValueError('NONFINITE_JSON_NUMBER')
+            return
+        if type(v) in (list,tuple):
+            for item in v:validate(item)
+            return
+        if type(v) is dict:
+            if any(type(key) is not str for key in v):raise TypeError('JSON_OBJECT_KEY')
+            for item in v.values():validate(item)
+            return
+        raise TypeError('UNSUPPORTED_JSON_FIELD:'+type(v).__name__)
+    validate(value)
+    data=json.dumps(value,ensure_ascii=True,allow_nan=False).encode('utf-8')
+    json.loads(data)
+    return data
+
+
+def atomic_json(path,value):
+    """Durable full JSON, exclusive final name; failed temporaries are retained."""
+    path=Path(path);data=strict_json_bytes(value)
+    require(not path.exists(),'EVIDENCE_COLLISION')
+    temporary=path.with_name(path.name+'.'+uuid.uuid4().hex+'.tmp')
+    try:
+        with temporary.open('xb') as stream:
+            require(stream.write(data)==len(data),'SHORT_JOURNAL_WRITE')
+            stream.flush();os.fsync(stream.fileno())
+        require(temporary.stat().st_size==len(data),'JOURNAL_FILE_SIZE')
+        # Windows rename is atomic and refuses an existing destination. POSIX
+        # link provides equivalent no-clobber publication; retain its temp link.
+        if os.name=='nt':os.rename(temporary,path)
+        else:os.link(temporary,path)
+    except Exception as error:
+        error.journal_temporary=str(temporary);error.journal_destination=str(path)
+        raise
 
 
 def digest(value):
@@ -136,12 +178,15 @@ class Supervisor:
         require(not self.output.exists(), 'OUTPUT_COLLISION')
         self.output.mkdir(parents=True, exist_ok=False)
         self.owned = {}; self.exits = set(); self.sequence = 0
+        self.journal_lock=threading.RLock()
 
     def record(self, event):
-        self.sequence += 1
-        with (self.output / f'event_{self.sequence:04d}.json').open('x', encoding='utf8') as f:
-            json.dump(dict(run_id=self.config.run_id, supervisor_pid=os.getpid(), monotonic=time.monotonic(), **event), f)
-            f.flush(); os.fsync(f.fileno())
+        with self.journal_lock:
+            require(not {'run_id','supervisor_pid','monotonic'}&set(event),'RESERVED_JOURNAL_METADATA')
+            sequence=self.sequence+1
+            atomic_json(self.output/f'event_{sequence:04d}.json',
+                dict(run_id=self.config.run_id,supervisor_pid=os.getpid(),monotonic=time.monotonic(),**event))
+            self.sequence=sequence
 
     def ledger_path(self, name):
         require(bool(re.fullmatch(r'[a-zA-Z0-9_-]+\.sqlite3', name)), 'LEDGER_NAME')

@@ -28,7 +28,7 @@ def database_parameters(config, password, conninfo, kwargs):
     return data, {k:v for k,v in kwargs.items() if k in driver_keys}
 
 
-def install(config, password, output, record):
+def install(config, password, output, record, *, connect_policy=database_parameters, http_policy=None, sqlite_policy=None, http_response_policy=None):
     """One-shot bootstrap. HTTP routes here are integration-only, never S1 routes."""
     config.validate(); output=Path(output).resolve()
     require(not any(k in os.environ for k in ('DATABASE_ADMIN_URL','MIGRATION_DATABASE_URL','PGSERVICE','PGPASSFILE')), 'CHILD_AUTHORITY_ENV')
@@ -38,7 +38,7 @@ def install(config, password, output, record):
     native_db=psycopg.Connection.connect
 
     def connect(conninfo='', **kwargs):
-        data, extra=database_parameters(config,password,conninfo,kwargs)
+        data, extra=connect_policy(config,password,conninfo,kwargs)
         c=native_db(**data,**extra)
         require((c.info.host,c.info.port,c.info.dbname,c.info.user)==('127.0.0.1',config.target[0],config.database,config.role),'NATIVE_CONNECTED_BINDING')
         record(dict(event='native_db_connected',backend_pid=c.info.backend_pid,role=c.info.user,port=c.info.port,schema=config.schema))
@@ -96,13 +96,19 @@ def install(config, password, output, record):
     native_http=httpx.HTTPTransport.handle_request
     def http(transport,request):
         u=request.url
-        require(u.scheme=='http' and u.host=='127.0.0.1' and not u.userinfo and not u.query,'HTTP_URL')
-        require((u.port,request.method,u.path) in config.routes and u.raw_path.decode('ascii')==u.path,'HTTP_ROUTE')
+        require(u.scheme=='http' and u.host=='127.0.0.1' and not u.userinfo,'HTTP_URL')
+        if http_policy is None:
+            require(not u.query,'HTTP_URL')
+            require((u.port,request.method,u.path) in config.routes and u.raw_path.decode('ascii')==u.path,'HTTP_ROUTE')
+        else:
+            http_policy(request)
         require(not u.path.startswith('/mock/v1/refunds'),'REFUND_DISPATCH')
         token=scope.set(('127.0.0.1',u.port))
         try:response=native_http(transport,request)
         finally:scope.reset(token)
         require(not 300<=response.status_code<400,'HTTP_REDIRECT')
+        if http_response_policy is not None:
+            response.read();http_response_policy(request,response)
         record(dict(event='http',port=u.port,method=request.method,path=u.path,status=response.status_code))
         return response
     httpx.HTTPTransport.handle_request=http
@@ -111,7 +117,8 @@ def install(config, password, output, record):
     require(not any(k.lower().endswith('_proxy') for k in os.environ),'PROXY_ENV')
     native_sqlite=sqlite3.connect
     def sqlite(path,*a,**k):
-        require(not str(path).startswith('file:') and Path(path).resolve().is_relative_to(output),'SQLITE_SCOPE')
+        if sqlite_policy is None:require(not str(path).startswith('file:') and Path(path).resolve().is_relative_to(output),'SQLITE_SCOPE')
+        else:sqlite_policy(path)
         return native_sqlite(path,*a,**k)
     sqlite3.connect=sqlite
     record(dict(event='guard_installed',kind='integration_only',native_db='psycopg.Connection.connect',business_launch=False))
