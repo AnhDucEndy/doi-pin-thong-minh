@@ -33,6 +33,9 @@ CONTINUATION_ORIGIN=ROOT/'.local/pc-b1b/s1-execution-05cecdef01da414199504608bd7
 
 def ledger_root(output,config):
     packet=read(Path(output)/'public.json')
+    if config.profile=='laptop':
+        require(packet.get('fresh_s1') is True and not any(k in packet for k in ('seeded_fixture_origin','continuation_origin')), 'NO_LAPTOP_HISTORY_ADOPTION')
+        return Path(output)/'ledgers'
     if 'seeded_fixture_origin' in packet:
         origin=ROOT/'.local/pc-b1b/s1-fresh-909955d5ec3243ef89ae011e0c4a5381'
         require(Path(packet['seeded_fixture_origin']).resolve()==origin.resolve() and config.run_id=='add4db6f26ea'
@@ -84,7 +87,7 @@ class Policy:
 
     def query(self,statement,values=()):
         data,_=database_parameters(self.config,self.private['runtime_password'],'',dict(host='127.0.0.1',
-            port=5448,dbname=self.config.database,user=self.config.role,password=self.private['runtime_password']))
+            port=self.config.target[0],dbname=self.config.database,user=self.config.role,password=self.private['runtime_password']))
         with self.connect(**data) as c:return c.execute(statement,values).fetchall()
 
     def eligible(self,ledger):
@@ -116,6 +119,10 @@ class Policy:
             require(set(body)=={'method','credential'} and body['method']=='QR','SETUP_VERIFICATION')
             return []  # Authenticated seed device; Backend consumes real QR row.
         actor=self.actor(authorization)
+        if read(self.output/'S1_EXECUTION_MANIFEST.json').get('x05_index') in range(6,11):
+            from tools.g6_business.s1_x05 import scoped_route
+            matched=scoped_route(self,method,path,body,actor)
+            if matched:return actor
         if method=='POST' and path=='/v1/qr-challenges':
             require(actor[1]=='CUSTOMER' and body=={'station_id':str(demo_id('S01'))},'SETUP_QR');return actor
         match=re.fullmatch(r'/v1/(batteries|compartments)/([a-f0-9-]{36})/actions',path)
@@ -139,7 +146,7 @@ class Policy:
             P8NDBeginRequest.model_validate(body);require(actor[1]=='TECHNICIAN','BEGIN_ROLE')
             # Exact actual session/assignment/entity scope, checked on each grant.
             from tools.g6_business.s1_scope import RequestBinding,admit_request
-            data,_=database_parameters(self.config,self.private['runtime_password'],'',dict(host='127.0.0.1',port=5448,dbname=self.config.database,user=self.config.role,password=self.private['runtime_password']))
+            data,_=database_parameters(self.config,self.private['runtime_password'],'',dict(host='127.0.0.1',port=self.config.target[0],dbname=self.config.database,user=self.config.role,password=self.private['runtime_password']))
             from psycopg import sql
             station=str(self.query(sql.SQL('SELECT station_id FROM {}.swap_transactions WHERE id=%s').format(sql.Identifier(self.config.schema)),(swap,))[0][0])
             with self.connect(**data) as c:admit_request(self.config,c,RequestBinding(method,path,'BEGIN_OPERATION',body_hash(body),actor[0],actor[2],swap,station),body)
@@ -211,6 +218,10 @@ class Policy:
             require(rows==[(value['amount_minor'],value['currency'])],'EXACT_MOCK_RESPONSE_MONEY')
 
 
+def pending_source_pause(output):
+    return next((p for p in sorted(Path(output).glob('source-pause-*.json')) if re.fullmatch(r'source-pause-\d{3}',p.stem) and not (Path(output)/(p.stem+'-resume.json')).exists()),None)
+
+
 def child(output,kind):
     from dataclasses import asdict
     output=Path(output).resolve();require(output.is_relative_to(ROOT/'.local'),'OUTPUT')
@@ -235,7 +246,7 @@ def child(output,kind):
     require(not any(k in os.environ for k in ('DATABASE_ADMIN_URL','MIGRATION_DATABASE_URL','PGPASSWORD','HTTP_PROXY','HTTPS_PROXY')),'CHILD_ENV_AUTHORITY')
     record(dict(event='enter',kind=kind,environment_keys=sorted(os.environ),executable=sys.executable))
     os.environ.update(PYTHON_DOTENV_DISABLED='1',DATABASE_SCHEMA=config.schema,
-        DATABASE_URL=f'postgresql+psycopg://{config.role}:{private["runtime_password"]}@127.0.0.1:5448/{config.database}',
+        DATABASE_URL=f'postgresql+psycopg://{config.role}:{private["runtime_password"]}@127.0.0.1:{config.target[0]}/{config.database}',
         PAYMENT_MOCK_URL='http://127.0.0.1:'+str(config.ports[2]),PAYMENT_LEDGER_PATH=str(ledgers/'payment.sqlite3'),
         PAYMENT_SERVICE_KEY=private['payment_key'],PAYMENT_CALLBACK_KEY=private['callback_key'],DEVICE_KEY_DERIVATION_SECRET=private['device_secret'])
     policy=Policy(output,config,private,record)
@@ -261,7 +272,7 @@ def child(output,kind):
         original=no_delivery.audit
         def audit(session,db,actor,case,action,*a,**kw):
             original(session,db,actor,case,action,*a,**kw)
-            if kind=='api0' and action=='ND_SUCCESSOR_LINKED':
+            if kind=='api0' and action=='ND_SUCCESSOR_LINKED' and packet.get('x05_index') is None:
                 data=dict(event='successor_barrier',pid=os.getpid(),pg_pid=session.scalar(text('select pg_backend_pid()')),
                     transaction=session.scalar(text('select txid_current()')),request_id=request_scope.get(),case_version=case['version'])
                 publish(output/'barrier.json',data);record(data)
@@ -277,6 +288,9 @@ def child(output,kind):
             return original_record(request,session,*a,**kw)
         no_delivery.record=trace_record
         no_delivery.audit=audit
+        if read(output/'S1_EXECUTION_MANIFEST.json').get('x05_index') in range(6,11):
+            from tools.g6_business.s1_x05 import install_hooks
+            install_hooks(output,kind,record,request_scope)
         @app.middleware('http')
         async def gate(request,call_next):
             raw=await request.body();body=json.loads(raw) if raw else {}
@@ -312,7 +326,7 @@ def child(output,kind):
                 with db.sessions() as s:require(s.scalar(text('show transaction_read_only'))=='off','S1_WRITABLE_NATIVE')
                 record(dict(event='writable_native_verified'))
                 import psycopg,httpx,socket
-                params=dict(host='127.0.0.1',port=5448,dbname=config.database,user=config.role,password=private['runtime_password'])
+                params=dict(host='127.0.0.1',port=config.target[0],dbname=config.database,user=config.role,password=private['runtime_password'])
                 for role in ('postgres','doi_pin_migrator','doi_pin_runtime'):
                     try:psycopg.connect(**{**params,'user':role})
                     except Denied:record(dict(event='wrong_role_denied_before_traffic',role=role))
@@ -321,11 +335,9 @@ def child(output,kind):
                     try:psycopg.connect(**{**params,'port':port,'dbname':'protected'})
                     except Denied:record(dict(event='protected_native_denied',port=port))
                     else:require(False,'NATIVE_CONTROL')
-                for schema in ('g6_base','phase5_test_6b200a1e89a6','phase5_test_bfb46e597dca'):
-                    with psycopg.connect(**params) as c:
-                        try:c.execute('SELECT 1 FROM "'+schema+'".users LIMIT 0')
-                        except psycopg.errors.InsufficientPrivilege:record(dict(event='historical_read_denied',schema=schema));c.rollback()
-                        else:require(False,'HISTORICAL_READ_CONTROL')
+                from tools.g6_business.s1_foreign_probe import load as load_foreign, prove
+                targets, foreign = load_foreign(output, config)
+                prove(config, lambda: psycopg.connect(**params), targets, foreign['targets'], record)
                 for statement in ('CREATE TABLE '+config.schema+'.forbidden_canary(i integer)',
                     'UPDATE '+config.schema+'.audit_events SET action=action WHERE false',
                     'DELETE FROM '+config.schema+'.audit_events WHERE false','SET ROLE doi_pin_migrator'):
@@ -381,7 +393,7 @@ def child(output,kind):
         done=set();record(dict(event='ready',boot_id=sim.boot))
         try:
             while running():
-                pending=next((p for p in sorted(output.glob('source-pause-*.json')) if re.fullmatch(r'source-pause-\d{3}',p.stem) and not (output/(p.stem+'-resume.json')).exists()),None)
+                pending=pending_source_pause(output)
                 if pending is not None:
                     ack=output/(pending.stem+'-ack.json')
                     if not ack.exists():publish(ack,dict(pid=os.getpid(),boot=sim.boot,seq=sim.seq))
@@ -406,7 +418,9 @@ def child(output,kind):
                         sim.snapshot();receipts=sim.flush();sim.settle(receipts);flush(sim)
                     done.add(op);record(dict(event='inspection',operation_id=op,boot=sim.boot))
                 end=time.monotonic()+5
-                while running() and time.monotonic()<end:time.sleep(.05)
+                while running() and time.monotonic()<end:
+                    if pending_source_pause(output) is not None:break
+                    time.sleep(.05)
         finally:sim.close()
     record(dict(event='completed',kind=kind,exit_code=0))
 

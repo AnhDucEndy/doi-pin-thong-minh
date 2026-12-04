@@ -115,5 +115,9 @@ def admit_request(config,connection,request,body):
 
 def launch_s1(output,config):
     """Only the competing-successor controller; race has a separate review gate."""
+    from .s1_vertical import read
+    if read(Path(output)/'S1_EXECUTION_MANIFEST.json').get('x05_index') in range(6,11):
+        from .s1_x05 import X05Slice
+        return X05Slice(output,config)
     from .s1_runner import Slice
     return Slice(output,config)

@@ -54,7 +54,7 @@ def collect(policy,ledger):
     from app.seed import demo_id
     from app.config import approved_policy
     c=policy.config
-    params,_=database_parameters(c,policy.private['runtime_password'],'',dict(host='127.0.0.1',port=5448,dbname=c.database,user=c.role,password=policy.private['runtime_password']))
+    params,_=database_parameters(c,policy.private['runtime_password'],'',dict(host='127.0.0.1',port=c.target[0],dbname=c.database,user=c.role,password=policy.private['runtime_password']))
     with policy.connect(**params) as db:
         db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
         require(db.execute('SHOW transaction_read_only').fetchone()==('on',),'SOURCE_READONLY')

@@ -1,5 +1,28 @@
 # Trạng thái triển khai hệ thống đổi pin thông minh
 
+## S2/X06 execution checkpoint — 04/12/2026 (+07)
+
+**User approved separate S2 cap6; allocation0/6, actual execution NOT RUN. ENVIRONMENT BLOCKED.** Latest bounded read-only check: existing G6 healthy/accepting/restart0/OOMfalse, no matching competing Python business process, disk150.02GiB; RAM0.78GiB fails reviewed strictly>2GiB gate. Stopped before new controls, admission/authority or allocation; no retry or environment changes.
+
+Four finite S2 tooling files and two focused-control sources are drafted, not verification-complete. Existing S1 source51/prior interface source130/frozen16/held environment hashes remain unchanged; prior12controls retained on their exact old scope, not promoted to new S2 coverage. Independent checkpoint is NOT READY pending new controls and remaining pre-allocation resource/source/bootstrap checks. [Actual checkpoint, source changes, evidence and next prerequisites](S2_X06_EXECUTION_CHECKPOINT_20261204_01.md). S1 CLOSED12/12, B1b PARTIAL/NOT ACCEPTED; no S3–S5/G9, production/frozen/startup edits, provider Refund, protected5432 access, Git mutation or cleanup. History below retained.
+
+
+## S2/X06 pre-allocation checkpoint — 04/12/2026 (+07)
+
+**S1/X05 six-group verdict ACCEPTED BY USER in its verified scope; S1 budget CLOSED at12/12. B1b remains PARTIAL / NOT ACCEPTED.** No historical fixture recovery, S1 rerun or additional S1 allocation is authorized.
+
+S2/X06 source/contract review distinguishes legitimate legacy-first decisions from Admin evidence refusals and Refund-first stage/fence interlocks; simultaneous eligible legacy and0.3 Refund proofs are not constructible through the approved APIs. Proposed separate S2 cap6/zero automatic spares is **PENDING USER APPROVAL**, allocated0. Six positive fixture classes cover delivery, both RESUME arms, foreign authorization/activation/settlement, valid0.2 closure and Refund-first refusals; actual S2 NOT RUN.
+
+New bounded read-only interface controls:12 Passed,0 Failed/Errors/Skipped,exit0; real dedicated-role psycopg tuples/UUID/datetime/JSON, strict legacy DTOs and RefundView. No HTTP/login, SQLite engine, provision or business write.15 table digests unchanged; source130 before/after/S1frozen51/B0frozen16 match and held environment bytes preserved. These controls are not S2 API/race acceptance. [Exact matrix, budget, independent review, evidence and preconditions](PHASE8B_S2_X06_PREALLOCATION_REVIEW_20261204.md). No S2 authority issued; no S3–S5/G9, production/frozen/startup changes, Git mutation or cleanup. Historical checkpoints below are retained.
+
+
+## S1/X05 checkpoint — 04/12/2026 (+07)
+
+**Six assigned S1/X05 meaningful-order groups: INDEPENDENT PASS in verified scope. B1b remains PARTIAL / NOT ACCEPTED.** Fresh fixture12 completed once with supervisor exit0 and all7 children exit0; actual Admin202/commit, captured public RefundView/idempotency, natural120s expiry, later successor200 and fencegen1→2 verified. One REQUESTED/certificate/redemption/gen0permitNULL/inertREFUNDoutbox retained; PaymentSUCCEEDED/custody/3holds/oldfalse preserved, provider/physical effects0. Retained5/7/8/9/10 not rerun; exact source scopes47/50/current51 documented in [final result](S1_X05_FINAL_FRESH_FIXTURE12_RESULT_20261204.md).
+
+Budget12/12 exhausted/no13/no retry; fixture11 historical FAILED/committed Admin evidence unchanged, no recovery/tail route. Binding9pytest+5nativecontrols exit0; oracle44 retained by exact component hashes and actual12 verification. Finalsource51 stable;14582 old files and11 old schemas/roles preserved. No full805/Browser/allGuard, S2–S5, provider Refund dispatch, production/frozen changes or Git mutation. Other B1b/G0–G9 gates remain governed by existing handoff/review; this checkpoint is not global acceptance. Historical entries below retain their original status.
+
+
 ## Phase8B B1b checkpoint — 19/11/2026 (+07)
 
 B1b PARTIAL, verification in progress; B0 frozen/B1a user acceptance unchanged. Final targeted92 Passed, current C successor/real expiry, E inbox/projection, real Backend precommit rollback, competing DECIDE and real freshness-in-lock-wait runners exit0. Read-only audit validator observes8/8 frozen actions with exact before/after. Frontend39 Recovery +1 tooling tests and TypeScript/Vite Passed. Full Backend on final B1b source and affected legacy Browser still pending. Details/fail-fix history: PHASE8B_B1B_IMPLEMENTATION.md. No provider Refund, demo migration, Git staging/commit/push or B2–B5.

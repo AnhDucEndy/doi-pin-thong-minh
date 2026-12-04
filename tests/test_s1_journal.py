@@ -18,9 +18,9 @@ def owned_slice(out):
     sockets=[socket.socket() for _ in range(3)]
     for s in sockets:s.bind(('127.0.0.1',0))
     ports=tuple(s.getsockname()[1] for s in sockets)
-    c=Config('abcdef123456','phase5_test_abcdef123456','g6r_abcdef123456','doi_pin_g6_df268aa6e107','7712160968488140838',ports,((ports[0],'GET','/health'),),profile='pc')
+    c=Config('abcdef123456','phase5_test_abcdef123456','g6r_abcdef123456','g6_laptop','7712738307604140070',ports,((ports[0],'GET','/health'),),profile='laptop')
     for s in sockets:s.close()
-    (out/'grants').mkdir();(out/'public.json').write_text(json.dumps(dict(config=asdict(c))))
+    (out/'grants').mkdir();(out/'public.json').write_text(json.dumps(dict(config=asdict(c),fresh_s1=True)))
     (out/'private_s1.json').write_text(json.dumps(dict(runtime_password='synthetic-unused-runtime-password',grant_key='synthetic-unused-grant-key')))
     sliced=Slice(out,c)
     def no_database(*a,**kw):pytest.fail('Control must never connect to PostgreSQL')
@@ -41,6 +41,10 @@ def event(name,**extra):
  tmp.write_text(json.dumps(dict(event=name,pid=os.getpid(),parent_pid=os.getppid(),**extra)));tmp.rename(dest)
 event('enter')
 if mode=='failure':event('ready');time.sleep(.3);sys.exit(23)
+if mode=='idle':
+ event('ready')
+ while not (p/'stop.json').exists():time.sleep(.02)
+ event('completed');sys.exit(0)
 class Handler(BaseHTTPRequestHandler):
  def log_message(self,*a):pass
  def do_GET(self):
@@ -185,3 +189,40 @@ def test_concurrent_real_sink_sequence_and_no_clobber(tmp_path):
     before=files[0].read_bytes()
     with pytest.raises(Denied,match='EVIDENCE_COLLISION'):adapter.atomic_json(files[0],dict(should_not_overwrite=True))
     assert files[0].read_bytes()==before
+
+
+def test_secondary_stream_close_failure_still_waits_every_owned_child(tmp_path):
+    sliced=owned_slice(tmp_path);first=launch_control(sliced);second=launch_control(sliced,'api1','idle')
+    original=sliced.s.logs[first.pid][0]
+    class FailedClose:
+        def close(self):original.close();raise OSError('Synthetic secondary close')
+    sliced.s.logs[first.pid]=(FailedClose(),sliced.s.logs[first.pid][1])
+    def primary():raise RuntimeError('Synthetic primary')
+    with pytest.raises(RuntimeError,match='Synthetic primary'):execute_with_lifecycle(sliced,primary)
+    assert first.poll() is not None and second.poll() is not None
+    assert set(sliced.s.owned)==sliced.s.exits
+    assert any(x['phase']=='stream_close' for x in sliced.s.abort_errors)
+    assert json.loads((tmp_path/'PRIMARY_FAILURE.json').read_text())['primary']['type']=='RuntimeError'
+
+
+@pytest.mark.parametrize('fault',['shortwrite','size'])
+def test_actual_sink_shortwrite_and_size_failures_block_http(tmp_path,monkeypatch,fault):
+    sliced=owned_slice(tmp_path);launch_control(sliced)
+    native_open=Path.open;native_stat=Path.stat
+    class ShortStream:
+        def __init__(self,stream):self.stream=stream
+        def __enter__(self):self.stream.__enter__();return self
+        def __exit__(self,*a):return self.stream.__exit__(*a)
+        def write(self,data):return self.stream.write(data[:-1])
+        def __getattr__(self,name):return getattr(self.stream,name)
+    def opened(path,*a,**kw):
+        stream=native_open(path,*a,**kw)
+        return ShortStream(stream) if path.parent==sliced.s.output and path.suffix=='.tmp' and fault=='shortwrite' else stream
+    def stat(path,*a,**kw):
+        actual=native_stat(path,*a,**kw)
+        return type('WrongSize',(),{'st_size':actual.st_size+1})() if path.parent==sliced.s.output and path.suffix=='.tmp' and fault=='size' else actual
+    monkeypatch.setattr(Path,'open',opened);monkeypatch.setattr(Path,'stat',stat)
+    with pytest.raises(Denied,match='SHORT_JOURNAL_WRITE' if fault=='shortwrite' else 'JOURNAL_FILE_SIZE'):
+        execute_with_lifecycle(sliced,lambda:sliced.request('GET','/health'))
+    assert request_count(sliced)==0 and set(sliced.s.owned)==sliced.s.exits
+    assert list((tmp_path/'processes').glob('*.tmp'))

@@ -94,7 +94,11 @@ class Processes(IntegrationSupervisor):
                     self.safe_record(dict(event='owned_abort_deadline',pid=pid));continue
                 with self.record_lock:
                     self.exits.add(pid)
-                    for stream in self.logs[pid]:stream.close()
+                    for stream in self.logs[pid]:
+                        try:stream.close()
+                        except Exception as error:
+                            from .s1_failure import exception_info
+                            self.abort_errors.append(dict(phase='stream_close',pid=pid,error=exception_info(error)))
                     self.safe_record(dict(event='failure_wait',pid=pid,kind=self.kinds[pid],exit_code=code))
 
     def stop_monitor(self):
@@ -205,6 +209,9 @@ class Slice:
             utc=datetime.now(timezone.utc).isoformat(timespec='microseconds').replace('+00:00','Z')))
         response=self.clients[api].request(method,path,json=body if method=='POST' else None,headers=headers)
         value=response.json()
+        from .s1_responses import refund_response_capture
+        captured=refund_response_capture(method,path,response.status_code,value)
+        if captured is not None:publish(self.output/('refund-public-response-'+rid+'.json'),captured)
         from .s1_scope import body_hash
         self.s.record(dict(event='controller_response',request_id=rid,api=api,method=method,path=path,
             body_hash=body_hash(body),key_hash=__import__('hashlib').sha256(headers.get('Idempotency-Key','').encode()).hexdigest(),
@@ -224,7 +231,7 @@ class Slice:
 
     def dbparams(self):
         from .native import database_parameters
-        return database_parameters(self.config,self.private['runtime_password'],'',dict(host='127.0.0.1',port=5448,dbname=self.config.database,user=self.config.role,password=self.private['runtime_password']))[0]
+        return database_parameters(self.config,self.private['runtime_password'],'',dict(host='127.0.0.1',port=self.config.target[0],dbname=self.config.database,user=self.config.role,password=self.private['runtime_password']))[0]
 
     def facts(self,swap):
         names=['recovery_cases','swap_transactions','recovery_operations','recovery_attestations','refund_eligibility_certificates',
@@ -236,6 +243,10 @@ class Slice:
         from .s1_scope import body_hash
         for row in data['idempotency_records']:
             row['response_body_sha256']=body_hash(row['response_body'])
+            if row['response_status']==202 and __import__('re').fullmatch(r'POST /v1/payments/[a-f0-9-]{36}/refund',row['route']):
+                from .s1_responses import refund_public_projection
+                row['response_public_body_sha256']=body_hash(refund_public_projection(row['response_body']))
+                row['response_projection_source_sha256']=row['response_body_sha256']
             row['response_body']={'redacted':True}
         import sqlite3
         path=self.ledgers/'S01.sqlite3'

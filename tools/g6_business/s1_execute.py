@@ -40,7 +40,13 @@ def config(output):
     return Config(**{**d,'ports':tuple(d['ports']),'routes':tuple(tuple(r) for r in d['routes'])}).validate()
 
 
-def authority(c):
+def authority(c, output=None):
+    if c.profile == 'laptop':
+        from tools.g6_business.s1_profile import load_binding
+        require(output is not None, 'EXPLICIT_LAPTOP_AUTHORITY')
+        binding=load_binding(output)
+        require(binding.config==c, 'LAPTOP_CONFIG_BINDING')
+        return binding.authority()
     from dotenv import dotenv_values
     from tools.g6_business.provision import authority_parameters
     values=dotenv_values(ROOT/'.local/pc-b1b/g6-audit-3e07e0879382428eb4ccb8c232107d29/private.env')
@@ -51,7 +57,7 @@ def admit_fixture(output):
     import psycopg
     from tools.g6_business.admission import admit
     from tools.g6_business.s1_scope import runtime_readonly
-    c=config(output);private=read(output/'private_s1.json');_,admin=authority(c)
+    c=config(output);private=read(output/'private_s1.json');_,admin=authority(c,output)
     with psycopg.connect(**admin,options='-cdefault_transaction_read_only=on -cstatement_timeout=15000 -clock_timeout=5000') as a, runtime_readonly(c,private['runtime_password']) as r:
         return admit(c,a,r)
 
@@ -108,11 +114,17 @@ def prepare(output):
     print(json.dumps(dict(prepare='PASS',schema=c.schema,role=c.role,fixture_budget_used=1)),flush=True)
 
 
-def run(output,*,continuation=False):
+def run(output,*,continuation=False,_laptop_dispatch=None):
     """Actual live setup controls, bounded independent gate, one race, retain all."""
     import psycopg
     from tools.g6_business.s1_scope import launch_s1
     c=config(output);require((output/'REAL_FIXTURE_ADMISSION.json').exists(),'LIVE_ADMISSION_REQUIRED')
+    if c.profile == 'laptop':
+        from tools.g6_business.s1_profile import load_binding
+        from tools.g6_business.s1_dispatch import take_dispatch
+        take_dispatch(output,_laptop_dispatch)
+        binding=load_binding(output)
+        binding.validate_consumed()
     require(continuation==('continuation_origin' in read(output/'public.json')),'NO_BLIND_SETUP_REPLAY')
     if continuation:require((output/'continuation_authorization_consumed.json').exists(),'CONTINUATION_APPROVAL_REQUIRED')
     require(not (output/'setup_intent.json').exists(),'NO_SETUP_RETRY')
@@ -122,6 +134,7 @@ def run(output,*,continuation=False):
     os.environ.update(DATABASE_ADMIN_URL='S1_PRIVILEGED_SENTINEL',MIGRATION_DATABASE_URL='S1_PRIVILEGED_SENTINEL',HTTP_PROXY='S1_PRIVILEGED_SENTINEL')
     sliced=launch_s1(output,c)
     def operation():
+        if getattr(sliced,"remaining_x05",False):return sliced.execute_reviewed(frozen)
         if continuation:sliced.continue_partial_setup()
         else:sliced.setup()
         fresh=read(output/'public.json').get('fresh_s1') is True
@@ -150,7 +163,7 @@ def run(output,*,continuation=False):
             require(gate['dynamic_envelope']==ENVELOPE and gate['stable_projection_sha256']==fields['stable_projection_sha256'],'REVIEW_DYNAMIC_APPROVAL_REQUIRED')
             sliced.freeze_race_prestate(wait_expiry=False);sliced.revalidate_final_review()
         publish(output/'race_authorization_consumed.json',dict(source_hashes=frozen,one_race=True,retries=0))
-        _,admin=authority(c)
+        _,admin=authority(c,output)
         def observer(holder):
             from psycopg.rows import dict_row
             with psycopg.connect(**admin,options='-cdefault_transaction_read_only=on -cstatement_timeout=1500 -clock_timeout=500',row_factory=dict_row,autocommit=True) as db:
