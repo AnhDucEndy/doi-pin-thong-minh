@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { CustomerStations } from './CustomerStations';
 
 type Api = (path: string, method?: string, data?: unknown, key?: string) => Promise<any>;
 type Station = { id: string; name: string; address: string; state: string; version: number };
@@ -7,7 +8,11 @@ type Slot = { id: string; slot_no: number; service_state: string; door_state: st
 type Device = { id: string; station_id: string; serial: string; enabled: boolean; version: number };
 type Available = { station_id: string; name: string; address: string; operational_state: string; available_count: number };
 
-export function Stations({ api, role }: { api: Api; role: string }) {
+export function Stations({ api, role, onStart }: { api: Api; role: string; onStart?: (station?: string) => void }) {
+  return role === 'CUSTOMER' ? <CustomerStations api={api} onStart={onStart}/> : <OperatorStations api={api} role={role}/>;
+}
+
+function OperatorStations({ api, role }: { api: Api; role: string }) {
   const [stations, setStations] = useState<Available[]>([]);
   const [selected, setSelected] = useState('');
   const [station, setStation] = useState<Station | null>(null);

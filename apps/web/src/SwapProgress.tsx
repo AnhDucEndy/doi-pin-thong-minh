@@ -1,10 +1,17 @@
+import { dateTime, swapLabels } from './customerModel';
+
 const steps: Record<string, string> = {
+  VERIFIED: 'Đã xác thực tại trạm. Giữ pin và hai ngăn để nhận báo giá từ hệ thống.',
+  RESERVED: 'Đang giữ tài nguyên. Chấp thuận phí trước khi trả pin; chưa có bằng chứng bàn giao.',
   AWAITING_PAYMENT: 'Đang xác minh thanh toán mô phỏng. Chưa cho phép bàn giao pin.',
   AWAITING_RETURN: 'Chờ trả đúng pin cũ vào ngăn nhận và đóng cửa. ACK chưa xác nhận đã trả pin.',
   RETURN_ACCEPTED: 'Backend đã xác minh pin cũ và cửa nhận đóng. Đang kiểm tra điều kiện cấp pin.',
   AWAITING_PICKUP: 'Chờ lấy pin mới từ ngăn cấp và đóng cửa. Chỉ hoàn tất khi Backend xác minh đủ bằng chứng.',
   COMPLETED: 'Đổi pin mô phỏng đã hoàn tất: Backend đã xác minh cả hai bước bàn giao.',
   REVIEW_REQUIRED: 'Cần nhân viên kiểm tra. Tài nguyên tiếp tục được giữ; không tự mở thêm ngăn hoặc thu thêm phí.',
+  CANCELLED: 'Backend đã xác nhận hủy phiên. Không tiếp tục giao nhận theo phiên này.',
+  COMPENSATING: 'Backend đang xử lý bù trừ. Chưa xác nhận hoàn tất và không tự giải phóng tài nguyên.',
+  CLOSED_COMPENSATED: 'Backend đã xác nhận kết thúc bù trừ. Xem trạng thái phiên được ghi nhận.',
 };
 
 const reasons: Record<string, string> = {
@@ -15,12 +22,12 @@ const reasons: Record<string, string> = {
   COMMAND_TIMEOUT: 'Hết thời gian chờ lệnh hoặc thao tác vật lý. Chưa xác nhận bàn giao thành công.',
 };
 
-export function SwapProgress({swap}: {swap: {state: string; review_reason?: string; return_observed_at?: string; pickup_observed_at?: string}}) {
-  if (!steps[swap.state]) return null;
+export function SwapProgress({swap}: {swap: {state: string; review_reason?: string | null; return_observed_at?: string | null; pickup_observed_at?: string | null}}) {
   return <section aria-label="Tiến trình đổi pin" aria-live="polite">
-    <h4>Tiến trình đổi pin mô phỏng</h4><p>{steps[swap.state]}</p>
-    {swap.review_reason && reasons[swap.review_reason] && <p role="alert">{reasons[swap.review_reason]}</p>}
-    {swap.return_observed_at && <p>Đã xác minh trả pin: {new Date(swap.return_observed_at).toLocaleString('vi-VN')}</p>}
-    {swap.pickup_observed_at && <p>Đã xác minh nhận pin: {new Date(swap.pickup_observed_at).toLocaleString('vi-VN')}</p>}
+    <h4>Tiến trình đổi pin mô phỏng</h4><p className={swap.state === 'REVIEW_REQUIRED' ? 'message error' : 'message'}>{steps[swap.state] ?? 'Trạng thái chưa được hỗ trợ trên giao diện. Hãy tải lại và chờ nhân viên xác minh; chưa thể kết luận hoàn tất.'}</p>
+    <small>Trạng thái Backend: {swap.state} · {swapLabels[swap.state] ?? 'Chưa xác định'}</small>
+    {swap.review_reason && <p role="alert">{reasons[swap.review_reason] ?? 'Hệ thống yêu cầu kiểm tra: ' + swap.review_reason}</p>}
+    <ol className="handover-steps"><li className={swap.return_observed_at ? 'observed' : ''}><strong>Trả pin cũ</strong><p>{swap.return_observed_at ? 'Đã xác minh trả pin: ' + dateTime(swap.return_observed_at) : 'Chưa có thời điểm xác minh trả pin từ Backend.'}</p></li><li className={swap.pickup_observed_at ? 'observed' : ''}><strong>Nhận pin mới</strong><p>{swap.pickup_observed_at ? 'Đã xác minh nhận pin: ' + dateTime(swap.pickup_observed_at) : 'Chưa có thời điểm xác minh nhận pin từ Backend.'}</p></li></ol>
+    <p className="hint">ACK, timeout và thanh toán thành công không thay thế bằng chứng giao nhận. Chỉ Backend quyết định vị trí pin và kết thúc phiên.</p>
   </section>;
 }

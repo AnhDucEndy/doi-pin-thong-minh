@@ -529,3 +529,33 @@ Không dọn file hoặc volume trong lượt này. Chỉ cân nhắc cache/buil
 ## User-approved WIP transfer checkpoint — 19/11/2026
 
 B1b PARTIAL / NOT ACCEPTED. Final targeted97 Passed and six b1b_guard_* real-process runners exit0. Full01 deliberately Interrupted for terminal-metadata fence correction; Full02 has no final JUnit/exit and no runner found at transfer preflight: Interrupted/outcome UNKNOWN, cause unconfirmed. Browser3 legacy scenarios ran before final0.3-only fence correction; do not call them new final-source runs. User authorized a curated WIP branch/commit/push for PC transfer only; main checkpoint unchanged. See PHASE8B_B1B_TRANSFER_HANDOFF.md for exact resume gates and portable tooling delta.
+
+## Step9 F9.1 — 07/12/2026
+
+Auth/RBAC shell và shared API foundation đã triển khai trong worktree Frontend độc lập, branch `codex/step9-independent-frontend`, base1882daf. Portable Node24.22.3/npm11.19.1 được xác minh và dùng cho verification; không cài lại dependencies hoặc lặp baseline build trước sửa source.
+
+Affected verification: TypeScript/build Passed; API/auth + Recovery + reporter48/48 Passed; Edge Browser fixtures6/6 Passed. Live Backend integration và full regression Not Run. B1b/S2/Refund/Recovery0.3/finalizer8C acceptance không thay đổi. Xem [checkpoint F9.1](STEP9_F9_1_CHECKPOINT_20261207.md) để biết file thay đổi, lệnh, kết quả, các lượt lỗi đã xử lý và cache có thể tái tạo.
+
+## Step9 F9.2 — Customer experience — 07/12/2026
+
+F9.1 được user chấp nhận trong independent Frontend scope. F9.2 đã triển khai landing/trạm public projection, QR/expiry, reserve/cancel, quote/explicit consent/Payment, server-driven handover/review và active/history/detail có cursor/limit/active. Giữ pending F9.1 và backend business invariants; không đổi dependencies/lockfile hoặc tạo live target.
+
+Final verification: TypeScript/build Passed, Node57/57 Passed, Customer Browser fixtures9/9 Passed và F9.1 Browser regression6/6 Passed. Lưu7 screenshots desktop/mobile có nhãn synthetic API fixtures. Live Backend integration/Backend805/S1/S2/live Recovery Browser Not Run; không có MVP/B1b acceptance mới. [Checkpoint F9.2, coverage và screenshots](STEP9_F9_2_CHECKPOINT_20261207.md). STOP tại F9.2; chưa Git stage/commit/push hoặc cleanup.
+
+## Step9 F9.3 — Admin Dashboard — 07/12/2026
+
+F9.1/F9.2 được user chấp nhận trong independent Frontend scope. F9.3 bổ sung Admin sidebar/dashboard bốn metric runtime, accounts/explicit assignment replacement, trạm/ngăn, device enabled management, pin/BMS, RFID, transaction/charge reconcile và alerts read-only. Không fake current assignments/audit logs/metrics, không Device-Key hoặc actuation, không Technician-specific F9.4/Refund/Recovery0.3/8C.
+
+Final verification: TypeScript/build Passed; Node66/66 Passed; Admin Browser fixtures12/12 Passed; Auth6/6 và Customer9/9 Browser regression Passed. Lưu6 screenshots synthetic desktop/tablet. Live Backend integration/Backend805/S1/S2/live Recovery Browser Not Run; không B1b/MVP acceptance mới. [Checkpoint F9.3, source changes/coverage/gaps/screenshots](STEP9_F9_3_CHECKPOINT_20261207.md). Giữ branch/base/pending increments, dependencies/lockfile; chưa stage/commit/push/merge hoặc cleanup. STOP tại F9.3.
+
+## Step9 F9.4 — Technician / BMS / Alerts — 07/12/2026
+
+F9.1–F9.3 được user chấp nhận trong independent Frontend scope. F9.4 bổ sung Technician dashboard/sidebar, Backend-verified station scope, compartment maintenance/restore, pin/BMS latest/history/cursor/chart/metadata freshness, evidence ACTIVATE/QUARANTINE/RESTORE, IoT polling và alerts ACK/resolve riêng. Không Customer history, Device-Key/actuation, Refund/Recovery0.3/8C; existing Recovery source giữ nguyên.
+
+Final verification: TypeScript/build Passed; Node74/74 Passed; Technician Browser16/16 Passed; Auth6/6, Admin12/12, Customer9/9 Browser regression Passed. Lưu6 screenshots synthetic desktop/tablet. Live Backend/IoT/BMS acceptance, Backend805/S1/S2/live Recovery Browser Not Run; không B1b/MVP acceptance mới. [Checkpoint F9.4, contracts/coverage/gaps/screenshots](STEP9_F9_4_CHECKPOINT_20261207.md). Giữ branch/base/pending changes/dependencies/lockfile; chưa Git mutation hoặc cleanup. STOP tại F9.4, chưa F9.5.
+
+## Step9 F9.5 — Final independent Frontend checkpoint — 07/12/2026
+
+F9.1–F9.4 được user chấp nhận trong exact independent Frontend scope. F9.5 chỉ sửa consistency/a11y có bằng chứng: contrast/focus tokens, skip link, header320px, focusable named tables và BMS missing-metric selector/units/timestamp caption. Không đổi API/session/mutation business behavior hoặc redesign phạm vi.
+
+Final source verification Passed: build/TypeScript; complete Node74/74; Auth7/7 + Customer9/9 + Admin12/12 + Technician16/16 Browser fixtures (44/44); git diff --check. Lưu21 screenshots synthetic, logs/receipts và SHA256 source inventory. [Consolidated F9.1–F9.5 report](STEP9_F9_5_FINAL_FRONTEND_CHECKPOINT_20261207.md), [46 exact manual commit candidates](STEP9_FRONTEND_COMMIT_FILES_20261207.txt). Live Backend/IoT/BMS/TC/NFR/B1b/MVP acceptance không được khẳng định; Backend805/S1/S2/live Recovery Browser Not Run. Không Git mutation/cleanup hoặc tạo integration environment. STOP sau F9.5, không tiếp tục Phase8.

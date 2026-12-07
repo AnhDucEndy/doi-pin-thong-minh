@@ -3,11 +3,16 @@ import type { FormEvent } from 'react';
 import QRCode from 'qrcode';
 import { Payment } from './Payment';
 import { SwapProgress } from './SwapProgress';
+import { CustomerSwaps } from './CustomerSwaps';
 
 type Api = (path:string, method?:string, data?:unknown, key?:string)=>Promise<any>;
 const closed = ['CANCELLED','COMPLETED','CLOSED_COMPENSATED'];
 
-export function Reservations({api,role}:{api:Api;role:string}) {
+export function Reservations({api,role,initialStation}:{api:Api;role:string;initialStation?:string}) {
+  return role === 'CUSTOMER' ? <CustomerSwaps api={api} initialStation={initialStation}/> : <OperatorReservations api={api} role={role}/>;
+}
+
+function OperatorReservations({api,role}:{api:Api;role:string}) {
   const [stations,setStations]=useState<any[]>([]),[swaps,setSwaps]=useState<any[]>([]),[users,setUsers]=useState<any[]>([]);
   const [qr,setQr]=useState<any>(null),[image,setImage]=useState(''),[now,setNow]=useState(Date.now());
   const [credentials,setCredentials]=useState<any[]>([]),[error,setError]=useState(''),[message,setMessage]=useState('');
