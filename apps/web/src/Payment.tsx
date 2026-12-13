@@ -1,3 +1,4 @@
+import { RefundPanel } from './Refund';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Api } from './api';
 import { customerMutations } from './customerMutations';
@@ -52,5 +53,6 @@ export function Payment({ api, role, swap, disabled = false, onChanged }: { api:
       {payment.data.state === 'SUCCEEDED' && <p>Đã xác minh thu phí. Thanh toán thành công chưa chứng minh bàn giao pin; theo dõi tiến trình bên dưới.</p>}
       {role === 'ADMIN' && ['PENDING', 'UNKNOWN'].includes(payment.data.state) && <button disabled={busy} onClick={() => void reconcile()}>Đối soát cùng khoản thu</button>}
     </div>}
+    {role === 'CUSTOMER' && payment.data && !payment.error && <RefundPanel api={api} payment={payment.data} role="CUSTOMER"/>}
   </section>;
 }

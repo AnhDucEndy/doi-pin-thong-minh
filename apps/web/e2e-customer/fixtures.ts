@@ -49,6 +49,7 @@ export async function fixture(page: Page) {
         return json({ items: url.searchParams.has('cursor') ? model.historyNext : model.history, next_cursor: url.searchParams.has('cursor') ? null : model.nextCursor });
       }
       if (path.endsWith('/payment')) return json(model.payment);
+      if (/^\/v1\/payments\/[^/]+\/refund$/.test(path)) return json({ code: 'RESOURCE_NOT_FOUND' }, 404);
       const found = [model.current, ...model.history, ...model.historyNext].find(item => item && path === '/v1/swaps/' + item.id);
       if (found) return model.denyDetail ? json({ code: 'FORBIDDEN' }, 403) : json(found);
     }

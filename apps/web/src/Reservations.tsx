@@ -8,8 +8,8 @@ import { CustomerSwaps } from './CustomerSwaps';
 type Api = (path:string, method?:string, data?:unknown, key?:string)=>Promise<any>;
 const closed = ['CANCELLED','COMPLETED','CLOSED_COMPENSATED'];
 
-export function Reservations({api,role,initialStation}:{api:Api;role:string;initialStation?:string}) {
-  return role === 'CUSTOMER' ? <CustomerSwaps api={api} initialStation={initialStation}/> : <OperatorReservations api={api} role={role}/>;
+export function Reservations({api,role,initialStation,owner}:{owner:string;api:Api;role:string;initialStation?:string}) {
+  return role === 'CUSTOMER' ? <CustomerSwaps owner={owner} api={api} initialStation={initialStation}/> : <OperatorReservations api={api} role={role}/>;
 }
 
 function OperatorReservations({api,role}:{api:Api;role:string}) {

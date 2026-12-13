@@ -1,3 +1,6 @@
+import { Compensation } from './Compensation';
+import { isCompensation } from './compensationModel';
+import { RefundForSwap } from './Refund';
 import { useEffect, useMemo, useState } from 'react';
 import { RecoveryClient, closed, completeProof, hasRejection, operationId, operationOf, purposes,
   receiptOf, requestFor, sources, stageOf } from './recoveryModel';
@@ -60,7 +63,7 @@ function OperationDetails({ op, customer }: { op: Operation; customer: boolean }
   </div>;
 }
 
-export function Recovery({ api, role }: { api: Api; role: string }) {
+export function Recovery({ api, role, owner }: { owner: string; api: Api; role: string }) {
   const [identity, setIdentity] = useState('');
   const [loaded, setLoaded] = useState('');
   const [record, setRecord] = useState<Case | null>(null);
@@ -116,7 +119,8 @@ export function Recovery({ api, role }: { api: Api; role: string }) {
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     {record && <>
-      <button disabled={busy} onClick={() => void load(loaded)}>Làm mới trước thao tác</button>
+      {!isCompensation(record) && <button disabled={busy} onClick={() => void load(loaded)}>Làm mới trước thao tác</button>}
+      {isCompensation(record) ? <Compensation key={loaded} id={loaded} role={role} owner={owner} api={api}/> : <>
       <RecoveryDetails record={record} role={role} />
       {role === 'TECHNICIAN' && record.state !== 'RESOLVED' && <>
         <label>Ghi chú<input value={note} onChange={e => setNote(e.target.value)} disabled={busy} /></label>
@@ -149,7 +153,8 @@ export function Recovery({ api, role }: { api: Api; role: string }) {
         <button disabled={!enabled('CONFIRM')} onClick={() => void act('CONFIRM')}>Customer CONFIRM — {labels[stageOf(op)]}</button>
         <button disabled={!enabled('REJECT')} onClick={() => void act('REJECT')}>Customer REJECT — {labels[stageOf(op)]}</button>
       </>}
-      {role === 'ADMIN' && <p>Admin chỉ xem hồ sơ; xác nhận và đối soát thuộc Technician/Customer đúng thẩm quyền.</p>}
+      </>}
+      {role === 'ADMIN' && <><p>Admin chỉ xem bằng chứng vật lý; Refund là quyết định tài chính riêng do Backend kiểm tra.</p><RefundForSwap key={loaded} api={api} id={loaded}/></>}
     </>}
   </section>;
 }

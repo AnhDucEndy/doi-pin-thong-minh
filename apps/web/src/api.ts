@@ -6,6 +6,13 @@ export type Page<T> = { items: T[]; next_cursor: string | null };
 export type Api = <T = any>(path: string, method?: string, data?: unknown, key?: string) => Promise<T>;
 
 const messages: Record<string, string> = {
+  REFUND_RETRY_NOT_AUTHORIZED: 'REFUND_RETRY_NOT_AUTHORIZED — Backend chưa cho phép retry khoản hoàn. Tải lại trạng thái; không tạo intent mới.',
+  REFUND_EVIDENCE_REQUIRED: 'REFUND_EVIDENCE_REQUIRED — Cần nguồn bằng chứng hợp lệ và mới từ Backend; không tự đổi timestamp.',
+  REFUND_RESULT_MISMATCH: 'REFUND_RESULT_MISMATCH — Kết quả hoàn không khớp, cần đối soát.',
+  REFUND_PERMIT_EXPIRED: 'REFUND_PERMIT_EXPIRED — Authority đã hết hạn; không tự tạo hoặc gia hạn.',
+  REFUND_PERMIT_CONSUMED: 'REFUND_PERMIT_CONSUMED — Authority đã được sử dụng; tải lại trạng thái.',
+  EVENT_STALE: 'EVENT_STALE — Bằng chứng đã cũ; cần quy trình lấy bằng chứng thực mới.',
+  CONFIG_NOT_READY: 'CONFIG_NOT_READY — Chức năng chưa được Backend cấu hình/kích hoạt.',
   INVALID_CREDENTIALS: 'Thông tin đăng nhập không đúng hoặc tài khoản không khả dụng.',
   LOGIN_LIMITED: 'Đã vượt giới hạn đăng nhập. Vui lòng thử lại sau 15 phút.',
   SESSION_REVOKED: 'Phiên đã kết thúc. Vui lòng đăng nhập lại.',

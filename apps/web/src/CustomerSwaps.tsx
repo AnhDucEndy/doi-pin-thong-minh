@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Compensation } from './Compensation';
 import QRCode from 'qrcode';
 import type { Api, Page } from './api';
 import { customerMutations } from './customerMutations';
@@ -8,7 +9,7 @@ import type { QrChallenge, StationAvailability, Swap } from './customerModel';
 import { Payment } from './Payment';
 import { SwapProgress } from './SwapProgress';
 
-export function CustomerSwaps({ api, initialStation = '' }: { api: Api; initialStation?: string }) {
+export function CustomerSwaps({ api, owner, initialStation = '' }: { owner: string; api: Api; initialStation?: string }) {
   const [tab, setTab] = useState<'active' | 'history'>('active');
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [selected, setSelected] = useState('');
@@ -31,7 +32,7 @@ export function CustomerSwaps({ api, initialStation = '' }: { api: Api; initialS
       </button>)}</div>
       <div className="pagination"><button disabled={cursors.length === 1 || list.loading} onClick={() => { setCursors(previous => previous.slice(0, -1)); setSelected(''); }}>Trang trước</button><span>Trang {cursors.length}</span><button disabled={!list.data?.next_cursor || list.loading || !!list.error} onClick={() => { setCursors(previous => [...previous, list.data!.next_cursor]); setSelected(''); }}>Trang tiếp</button></div>
       <p className="hint">Theo thứ tự API cung cấp; không sắp xếp lại theo ngày. Mỗi trang tối đa 10 phiên.</p>
-    </section>{selected ? <CustomerSwapDetail key={selected} api={api} id={selected} onChanged={refresh}/> : <aside className="card empty-state"><p>Chọn một phiên để xem chi tiết, khoản thu và tiến trình.</p></aside>}</div>
+    </section>{selected ? <CustomerSwapDetail owner={owner} key={selected} api={api} id={selected} onChanged={refresh}/> : <aside className="card empty-state"><p>Chọn một phiên để xem chi tiết, khoản thu và tiến trình.</p></aside>}</div>
   </section>;
 }
 
@@ -77,7 +78,7 @@ function CustomerQr({ api, initialStation, hasActive, checking, guardError, onRe
   </section>;
 }
 
-function CustomerSwapDetail({ api, id, onChanged }: { api: Api; id: string; onChanged: () => void }) {
+function CustomerSwapDetail({ api, id, owner, onChanged }: { owner: string; api: Api; id: string; onChanged: () => void }) {
   const load = useCallback(() => api<Swap>(`/v1/swaps/${id}`), [api, id]);
   const detail = useResource('detail:' + id, load, 3000);
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
@@ -101,6 +102,7 @@ function CustomerSwapDetail({ api, id, onChanged }: { api: Api; id: string; onCh
     <Feedback loading={detail.loading} error={detail.error || error} retry={detail.refresh}/>
     {swap && <><span className={'badge ' + (swap.state === 'REVIEW_REQUIRED' ? 'muted' : '')}>{swapLabels[swap.state] ?? swap.state}</span>
       <dl className="detail-grid"><div><dt>Mã phiên</dt><dd>{swap.id}</dd></div><div><dt>Trạm</dt><dd>{swap.station_id}</dd></div><div><dt>Tạo lúc</dt><dd>{dateTime(swap.created_at)}</dd></div><div><dt>Xác thực</dt><dd>{swap.verified_via}</dd></div><div><dt>Phí theo báo giá</dt><dd>{money(swap.amount_minor, swap.currency)}</dd></div><div><dt>Phiên bản dữ liệu</dt><dd>{swap.version}</dd></div></dl>
+      {!detail.error && swap.compensation_confirmation && swap.customer_id === owner && <Compensation owner={owner} role="CUSTOMER" api={api} id={id} onChange={detail.refresh}/>}
       {swap.state === 'RESERVED' && <div className="message"><p>Hạn giữ pin: {dateTime(swap.reservation_expires_at)}</p><p>{expires === 0 ? 'Đã đến hạn trên đồng hồ trình duyệt. Chờ Backend xác nhận, không tự coi là đã hủy.' : expires == null ? 'Chưa có thời hạn hợp lệ. Hãy tải lại trạng thái.' : `Còn khoảng ${expires} giây để chấp thuận phí.`}</p></div>}
       <div className="customer-actions">{swap.state === 'VERIFIED' && <button className="primary" disabled={busy || detail.loading || !!detail.error || reserveBlocked || cancelBlocked} onClick={() => void change('reserve')}>Giữ pin và hai ngăn</button>}
       {['VERIFIED', 'RESERVED'].includes(swap.state) && <button disabled={busy || detail.loading || !!detail.error || reserveUnconfirmed || cancelBlocked || journal.attempts.has('consent:' + id)} onClick={() => { if (confirm('Hủy phiên trước thanh toán? Hệ thống sẽ kiểm tra trạng thái mới nhất.')) void change('cancel'); }}>Hủy trước thanh toán</button>}</div>

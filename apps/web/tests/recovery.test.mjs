@@ -10,14 +10,27 @@ import { renderToStaticMarkup } from 'react-dom/server';
 const root = path.resolve(import.meta.dirname, '..');
 const output = path.join(root, '.cache', 'recovery-test-' + Date.now());
 await fs.mkdir(output, { recursive: true });
-for (const name of ['recoveryModel', 'Recovery']) {
-  const source = await fs.readFile(path.join(root, 'src', name + (name === 'Recovery' ? '.tsx' : '.ts')), 'utf8');
+for (const name of ['compensationModel','Compensation','customerMutations','recoveryModel', 'Recovery', 'Refund', 'api', 'CustomerUI', 'AdminUI', 'customerModel']) {
+  const source = await fs.readFile(path.join(root, 'src', name + (['Compensation','Recovery','Refund','CustomerUI','AdminUI'].includes(name) ? '.tsx' : '.ts')), 'utf8');
   const result = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-  await fs.writeFile(path.join(output, name + '.mjs'), result.replaceAll("'./recoveryModel'", "'./recoveryModel.mjs'"));
+  await fs.writeFile(path.join(output, name + '.mjs'), ['compensationModel','Compensation','customerMutations','recoveryModel','Refund','api','CustomerUI','AdminUI','customerModel'].reduce((code, dep) => code.replaceAll("'./" + dep + "'", "'./" + dep + ".mjs'"), result));
 }
 const model = await import(pathToFileURL(path.join(output, 'recoveryModel.mjs')));
 const { RecoveryDetails } = await import(pathToFileURL(path.join(output, 'Recovery.mjs')));
+const { refundDecision, RefundPanel } = await import(pathToFileURL(path.join(output, 'Refund.mjs')));
+test('Refund request binds Payment version, reconcile binds Refund version and exact ReasonAction', () => {
+  const payment = { id: 'payment', version: 3 };
+  assert.deepEqual(refundDecision(payment, null, ' Reason '), { path: '/v1/payments/payment/refund', body: { expected_version: 3, reason: 'Reason' } });
+  assert.deepEqual(refundDecision(payment, { id: 'refund', version: 8, state: 'FAILED' }, 'Decision'), { path: '/v1/refunds/refund/reconcile', body: { expected_version: 8, reason: 'Decision' } });
+});
+test('Refund decision rejects blank reasons and SUCCEEDED financial mutation', () => {
+  assert.throws(() => refundDecision({ id: 'p', version: 1 }, null, ' '));
+  assert.throws(() => refundDecision({ id: 'p', version: 1 }, { state: 'SUCCEEDED' }, 'x'));
+});
+test('Technician Refund surface is absent and makes no request', () => {
+  assert.equal(renderToStaticMarkup(React.createElement(RefundPanel, { role: 'TECHNICIAN', api: () => assert.fail(), payment: {} })), '');
+});
 const { requestFor, RecoveryClient, stageOf } = model;
 const hash = 'a'.repeat(64);
 function fixture(stage = 'PRE_ACTION_INSPECTION') {
@@ -209,4 +222,46 @@ test('Consumed Backend status wins over elapsed TTL; real elapsed TTL still expi
   const render=()=>renderToStaticMarkup(React.createElement(RecoveryDetails,{record,role:'CUSTOMER'}));
   assert.ok(render().includes('Operation đã consumed'));assert.ok(!render().includes('EXPIRED —'));
   op.confirmation_status='AVAILABLE';assert.ok(render().includes('EXPIRED —'));
+});
+
+const { decisions, protocol } = await import(pathToFileURL(path.join(output,'compensationModel.mjs')));
+const { customerMutations } = await import(pathToFileURL(path.join(output,'customerMutations.mjs')));
+const compId = crypto.randomUUID();
+const link = { operation_id: crypto.randomUUID(), context_hash: 'a'.repeat(64) };
+const witness = source_kind => ({ source_kind, id: crypto.randomUUID(), payload_hash: 'b'.repeat(64),
+  confirmed: source_kind.endsWith('SIMULATOR') || source_kind === 'AUTHORIZATION' ? null : true, observed_at: new Date().toISOString() });
+const base = { protocol_version: protocol, ...link, state:'EVIDENCE_RECORDED', new_pin_delivered:'NO', version:8,
+  swap_id:compId, swap_version:6, refund_version:3, returning:true, old_serial:'OLD', expires_at:new Date(Date.now()+120000).toISOString() };
+const pre = ['SIMULATOR','TECHNICIAN','CUSTOMER'].map(witness);
+const ready = { ...base, proofs:pre };
+const options = v => decisions(v,compId,'TECHNICIAN','tech','  ok  ');
+test('8C exact authorization and settle versions, all PRE and POST references required', () => {
+  const keys={protocol_version:protocol,...link,expected_version:8,swap_version:6,refund_version:3};
+  assert.deepEqual(options(ready).map(d=>d.body),[{...keys,action:'AUTHORIZE_OLD_RETURN'}]);
+  const all=[...pre,...['AUTHORIZATION','POST_SIMULATOR','POST_CUSTOMER','POST_TECHNICIAN'].map(witness)];
+  assert.deepEqual(options({...base,proofs:all}).map(d=>d.body),[{...keys,action:'FINALIZE_COMPENSATION',resolution_note:'ok'}]);
+  for(const item of all) assert.ok(!options({...base,proofs:all.filter(p=>p!==item)}).some(d=>d.endpoint==='settle'));
+});
+test('8C stale, duplicate, rejected, wrong swap or role blocks writes',()=>{
+  for(const patch of [{version:'8'},{swap_id:crypto.randomUUID()},{expires_at:new Date(0).toISOString()},
+    {proofs:[...pre,pre[0]]},{proofs:[pre[0],{...pre[1],confirmed:false},pre[2]]},{context_hash:''}])
+    assert.deepEqual(options({...ready,...patch}),[]);
+  for(const role of ['ADMIN','CUSTOMER']) assert.deepEqual(decisions(ready,compId,role,'u'),[]);
+});
+test('8C owner and receipt validation; no customer authority beyond an explicit decision',()=>{
+  const p={protocol_version:protocol,...link,old_serial:'OLD',stage:'POST',confirmed:null,closed:false,receipt_id:pre[0].id,receipt_hash:pre[0].payload_hash};
+  const choose=(change,user='owner')=>decisions({state:'COMPENSATING',id:compId,customer_id:'owner',compensation_confirmation:{...p,...change}},compId,'CUSTOMER',user);
+  assert.deepEqual(choose({}).map(d=>d.body),[true,false].map(confirm=>({protocol_version:protocol,...link,receipt_id:p.receipt_id,receipt_hash:p.receipt_hash,confirm})));
+  for(const change of [{confirmed:false},{confirmed:true},{confirmed:undefined},{closed:true},{stage:'BAD'},{receipt_id:null},{receipt_hash:'bad'}])assert.deepEqual(choose(change),[]);
+  assert.deepEqual(choose({},'other'),[]);
+});
+test('8C journal preserves exact request across navigation and isolates other sessions',async()=>{
+  const calls=[];
+  const api=async(...args)=>{calls.push(structuredClone(args));if(calls.length===1)throw Error('lost');return {accepted:true}};
+  const j=customerMutations(api), data={confirm:false};
+  await assert.rejects(j.run('op','/v1/test',data,true));data.confirm=true;
+  await assert.rejects(j.run('op','/v1/test',data,true));
+  await assert.rejects(customerMutations(async()=>({})).replay('op'));
+  await customerMutations(api).replay('op');
+  assert.equal(calls.length,2);assert.deepEqual(calls[0],calls[1]);await assert.rejects(j.replay('op'));
 });
