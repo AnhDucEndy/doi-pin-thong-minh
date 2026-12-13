@@ -36,7 +36,8 @@ def provider_request(payload, query=False):
 def process_events(db):
     events = db.table('payment_events')
     with db.sessions() as session:
-        ids = list(session.scalars(select(events.c.id).where(events.c.processed_at.is_(None)).order_by(events.c.created_at).limit(100)))
+        ids = list(session.scalars(select(events.c.id).where(events.c.refund_id.is_(None),
+            events.c.processed_at.is_(None)).order_by(events.c.created_at).limit(100)))
     for identity in ids:
         with db.sessions.begin() as session:
             initial = assets.get_row(session, db, 'payment_events', identity)

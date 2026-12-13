@@ -74,6 +74,20 @@ class ProviderChargeRequest(PaymentNumbers):
     currency: Literal['VND']
 
 
+class RefundCallback(PaymentCallback):
+    refund_id: UUID
+    protocol_version: Literal['P8-REF-0.1']
+    attempt_id: UUID
+    generation: int = Field(ge=0)
+
+    @field_validator('generation', mode='before')
+    @classmethod
+    def generation_number(cls, value):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError('JSON number required')
+        return value
+
+
 class ProviderResult(PaymentNumbers):
     provider_key: UUID
     provider_reference: str | None
@@ -110,10 +124,15 @@ def build_router(session, principal, admin, mutation):
             lambda: payments.reconcile(current, request.app.state.db, payment_id, body.expected_version, body.reason))
 
     @router.post('/v1/payment-events', status_code=202, operation_id='receivePaymentEvent', tags=['FR14'])
-    def receive(body: PaymentCallback, request: Request, key: str | None = Header(None, alias='X-Payment-Key'),
+    def receive(body: RefundCallback | PaymentCallback, request: Request, key: str | None = Header(None, alias='X-Payment-Key'),
                 current=Depends(session, scope='function')):
         if not key or not hmac.compare_digest(key.encode(), secret('PAYMENT_CALLBACK_KEY').encode()):
             raise DomainError(401, 'AUTH_REQUIRED')
+        if body.refund_id is not None and getattr(request.app.state, 'refund_development', False):
+            from app.application import refund_processing
+            value = body.model_dump(mode='json')
+            return refund_processing.receive(current, request.app.state.db, value,
+                legacy=not isinstance(body, RefundCallback))
         return payments.receive(current, request.app.state.db, body)
 
     return router

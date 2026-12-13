@@ -51,6 +51,9 @@ def build_router(session, principal, admin, mutation):
     def reconcile_refund(refund_id: UUID, body: ReasonAction, request: Request,
                          key: UUID = Header(alias='Idempotency-Key'),
                          actor=Depends(admin, scope='function'), current=Depends(session, scope='function')):
+        if getattr(request.app.state, 'refund_development', False):
+            from app.application.refund_processing import protected_reconcile
+            return protected_reconcile(request, current, actor, key, refund_id, body)
         return mutation(request, current, actor, key, body.model_dump(), 202,
             lambda: refunds.reconcile(current, request.app.state.db, actor, refund_id, body))
 

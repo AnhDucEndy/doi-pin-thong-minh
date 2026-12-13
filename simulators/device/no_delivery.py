@@ -22,6 +22,7 @@ TABLES = {
 
 
 def bind(conn):
+    conn.create_function('comp_return', 3, lambda *_: 0)
     """Bind pure SQL formatter before retained triggers can see any model write."""
     conn.create_function('nd_journal_hash', 4,
         lambda prev, table, identity, body: journal_digest(prev, table, identity, json.loads(body)))
@@ -79,8 +80,13 @@ def initialize(conn, *, new_ledger, boot_id):
     condition = "EXISTS(SELECT 1 FROM recovery_station_fence WHERE state='ACTIVE' AND json_extract(inspection,'$.protocol_version')='0.3')"
     for table in ('slots', 'service_positions', 'service_presenters'):
         for action in ('INSERT','UPDATE','DELETE'):
+            guard = condition
+            if (table, action) in (('slots','UPDATE'), ('service_positions','INSERT'), ('service_presenters','DELETE')):
+                row = 'OLD' if action=='DELETE' else 'NEW'
+                args = 'NEW.id,NEW.body' if table=='slots' else f'{row}.serial,{row}.customer_id'
+                guard += f" AND comp_return('{table}',{args})=0"
             conn.execute(f"CREATE TRIGGER IF NOT EXISTS nd_effect_fence_{table}_{action.lower()} "
-                         f"BEFORE {action} ON {table} WHEN {condition} "
+                         f"BEFORE {action} ON {table} WHEN {guard} "
                          "BEGIN SELECT RAISE(ABORT,'ND_STATION_FENCED'); END")
     conn.commit()
     conn.execute('BEGIN IMMEDIATE')
@@ -236,7 +242,21 @@ def inspect(sim, task):
     from app.domain.no_delivery import history_digest
     from simulators.device.recovery_fence import active
     install_fence(sim,task)
-    conn=sim.conn;ctx=task['context'];identity=ctx['operation_id']
+    return capture(sim,task['context'])
+
+
+def capture(sim,ctx,*,fence_operation_id=None):
+    """Internal readonly capture; 8C retains the original active fence identity.
+
+    The authenticated caller owns the new 8C context. Existing 0.3 inspect keeps
+    exact old behavior, original timestamps and one immutable packet per ID.
+    """
+    from uuid import uuid4
+    from app.api.no_delivery_schemas import P8NDObservation
+    from app.domain.device import validate_event
+    from app.domain.no_delivery import history_digest
+    from simulators.device.recovery_fence import active
+    conn=sim.conn;identity=ctx['operation_id']
     prior=conn.execute('SELECT * FROM nd_receipts WHERE operation_id=?',(identity,)).fetchone()
     if prior:
         if prior['context_hash']!=ctx['context_hash']:
@@ -254,7 +274,8 @@ def inspect(sim, task):
     try:
         verify_history(conn)
         fence=active(conn)
-        if (not fence or fence['operation_id']!=identity or fence['context_hash']!=ctx['context_hash']
+        if (not fence or fence['operation_id']!=(fence_operation_id or identity)
+                or fence['context_hash']!=ctx.get('fence_context_hash',ctx['context_hash'])
                 or datetime.fromisoformat(ctx['expires_at'].replace('Z','+00:00'))<=datetime.now(timezone.utc)):
             raise RuntimeError('ND_CONTEXT_CONFLICT')
         row=conn.execute('SELECT body FROM slots WHERE id=?',(ctx['supply_compartment_id'],)).fetchone()

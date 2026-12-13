@@ -92,6 +92,7 @@ def consent(session, db, actor, identity, body):
     assets.version(row, body.expected_version)
     if row['state'] != 'RESERVED' or row['consented_at']:
         raise DomainError(409, 'STATE_CONFLICT')
+    reservations.require_terminal_clearance(session, db, row['station_id'], row['customer_id'])
     now = utcnow()
     if not row['reservation_expires_at'] or row['reservation_expires_at'] <= now:
         raise DomainError(409, 'RESERVATION_EXPIRED')

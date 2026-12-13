@@ -21,18 +21,37 @@ import yaml
 bearer = HTTPBearer(auto_error=False, scheme_name='UserBearer')
 
 
-def create_app(settings=None):
+def create_app(settings=None, *, enable_refund_development=False, enable_compensation_development=False):
     settings = settings or Settings.from_env()
+    if enable_compensation_development and not enable_refund_development:
+        raise ConfigNotReady('CONFIG_NOT_READY')
+    if enable_refund_development:
+        from app.domain.refund_protocol import require_isolated_database
+        require_isolated_database(settings)
 
     @asynccontextmanager
     async def lifespan(app):
         app.state.policy = approved_policy(settings.policy_path)
         app.state.db = Database(settings)
+        if enable_refund_development:
+            from app.domain.refund_protocol import require_connected_database
+            try:
+                require_connected_database(app.state.db, settings)
+            except Exception:
+                app.state.db.engine.dispose()
+                raise
+        if enable_compensation_development:
+            with app.state.db.sessions() as current:
+                if current.scalar(select(app.state.db.table('alembic_version').c.version_num)) != '0012_compensation':
+                    app.state.db.engine.dispose()
+                    raise ConfigNotReady('CONFIG_NOT_READY')
         yield
         app.state.db.engine.dispose()
 
     app = FastAPI(title='Đổi pin · Phase 6 Mock Payment', version='0.6.0', lifespan=lifespan)
     app.state.settings = settings
+    app.state.refund_development = enable_refund_development
+    app.state.compensation_development = enable_compensation_development
 
     def error_response(status, code, message):
         return JSONResponse(status_code=status, content={

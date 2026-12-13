@@ -47,6 +47,14 @@ def command_effect(conn, command):
 
 
 def perform(simulator, task, *, technician_token, crash_after_prepared=False):
+    if task.get('protocol_version') == 'P8-COMP-0.1':
+        from simulators.device.compensation import perform as compensate
+        packet=compensate(simulator,task,technician_token=technician_token)
+        response=simulator.http.post('/v1/device/recovery-observations',json=packet)
+        response.raise_for_status()
+        if response.status_code!=202 or response.json().get('accepted') is not True:
+            raise RuntimeError('COMPENSATION_RECEIPT_UNCONFIRMED')
+        return task['task_kind']
     if task.get('protocol_version') == '0.3':
         from simulators.device.no_delivery import inspect
         inspect(simulator, task)
@@ -119,6 +127,7 @@ def perform(simulator, task, *, technician_token, crash_after_prepared=False):
             require_unfenced(conn)
             from simulators.device.recovery_reconciliation import deny_guard
             deny_guard(conn, 'OPERATION', task['operation_id'])
+            deny_guard(conn, 'SWAP', task['swap_id'])
         purpose = task['purpose']
         observed, effects, result = None, 0, 'UNKNOWN'
         customer = task['customer_id']

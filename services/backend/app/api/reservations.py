@@ -104,6 +104,20 @@ def build_router(session, principal, admin, mutation):
         db = request.app.state.db
         swap = service.owned_swap(current, db, actor['user'], swap_id)
         result = service.public_swap(swap)
+        if getattr(request.app.state,'compensation_development',False):
+            from app.application import compensation as comp
+            op=comp.latest(current,db,swap_id)
+            if op and actor['user']['role']=='CUSTOMER' and swap['customer_id']==actor['user']['id']:
+                ps=comp.proofs(current,db,op['id'])
+                prefix='POST_' if any(p['source_kind']=='POST_SIMULATOR' for p in ps) else ''
+                receipt=next((p for p in ps if p['source_kind']==prefix+'SIMULATOR'),None)
+                result['compensation_confirmation']={'protocol_version':comp.PROTOCOL,'operation_id':str(op['id']),
+                    'stage':('POST' if prefix else 'PRE') if op['context']['returning'] else 'POSSESSION',
+                    'old_serial':op['context']['old_serial'],'closed':swap['state']=='CLOSED_COMPENSATED',
+                    'context_hash':op['context_hash'],'receipt_id':str(receipt['id']) if receipt else None,
+                    'receipt_hash':receipt['payload_hash'] if receipt else None,
+                    'confirmed':next((p['payload']['confirm'] for p in ps if p['source_kind']==prefix+'CUSTOMER'),None)}
+                return result
         if 'recovery_operations' in db.tables:
             from app.application.recovery import confirmation_context
             context = confirmation_context(current, db, actor, swap)

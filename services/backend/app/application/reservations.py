@@ -102,6 +102,23 @@ def swap_audit(session, db, actor, action, identity, after, device=False):
         aggregate_id=identity, action=action, after_data=jsonable_encoder(after), correlation_id=uuid4()))
 
 
+def require_terminal_clearance(session, db, station_id, customer_id):
+    """Caller holds station and customer locks, shared with settlement and ACK."""
+    if 'compensation_finalizations' not in db.tables:
+        return
+    swaps = db.table('swap_transactions')
+    final = db.table('compensation_finalizations')
+    proofs = db.table('compensation_proofs')
+    acknowledged = select(proofs.c.id).where(
+        proofs.c.operation_id == final.c.operation_id,
+        proofs.c.source_kind == 'TERMINAL_ACK').exists()
+    conflict = select(final.c.operation_id).join(swaps, swaps.c.id == final.c.swap_id).where(
+        or_(swaps.c.station_id == station_id, swaps.c.customer_id == customer_id),
+        ~acknowledged).limit(1)
+    if session.scalar(conflict) is not None:
+        raise DomainError(409, 'RECOVERY_FENCE_CONFLICT')
+
+
 def verify(session, db, device, method, value, policy):
     assets.station_lock(session, db, device['station_id'])
     table = db.table('qr_challenges' if method == 'QR' else 'credentials')
@@ -124,6 +141,7 @@ def verify(session, db, device, method, value, policy):
             raise DomainError(409, 'QR_EXPIRED')
     elif row['revoked_at'] is not None:
         raise DomainError(401, 'CREDENTIAL_INVALID')
+    require_terminal_clearance(session, db, device['station_id'], user['id'])
     station_online(session, db, device['station_id'], policy, now)
     swaps = db.table('swap_transactions')
     if session.execute(select(swaps.c.id).where(swaps.c.customer_id == user['id'],
@@ -183,6 +201,7 @@ def reserve(session, db, actor, identity, version):
     assets.version(row, version)
     if row['state'] != 'VERIFIED':
         raise DomainError(409, 'STATE_CONFLICT')
+    require_terminal_clearance(session, db, row['station_id'], row['customer_id'])
     policy = row['policy_snapshot']
     now = utcnow()
     if now >= row['created_at'] + timedelta(seconds=policy['verification_ttl_seconds']):

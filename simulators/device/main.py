@@ -140,6 +140,8 @@ class Simulator:
         body={k:command[k] for k in ('id','device_id','swap_id','compartment_id','kind','expires_at','payload')}
         hashed=hashlib.sha256(json.dumps(body,sort_keys=True).encode()).hexdigest()
         self.conn.execute('BEGIN IMMEDIATE')
+        from simulators.device.recovery_reconciliation import deny_guard
+        deny_guard(self.conn,'SWAP',command['swap_id'])
         existing=self.conn.execute('SELECT * FROM commands WHERE id=?',(command['id'],)).fetchone()
         if existing:
             cached=json.loads(existing['body']).get('ack',{'result':'ACCEPTED' if existing['status']=='EXECUTED' else 'REJECTED','reason':'DURABLE_REPLAY_NO_EFFECT'})
@@ -153,6 +155,7 @@ class Simulator:
         require_unfenced(self.conn)
         from simulators.device.recovery_reconciliation import deny_guard
         deny_guard(self.conn, 'COMMAND', command['id'])
+        deny_guard(self.conn, 'SWAP', command['swap_id'])
         self._effect_transaction = True
         result = self._execute_command(command, body)
         self.conn.commit()
@@ -248,7 +251,8 @@ def main():
                             outcome=perform(sim,task,technician_token=os.environ['SERVICE_TECHNICIAN_TOKEN'])
                             service_invoked=True
                             print(f'{sim.code}: explicit service result={outcome}; no automatic retry of UNKNOWN',flush=True)
-                            sim.snapshot();sim.flush()
+                            if task.get('protocol_version')!='P8-COMP-0.1':
+                                sim.snapshot();sim.flush()
                     flush_service(sim)
                 except (httpx.HTTPError,RuntimeError) as error:
                     if args.cycles:raise

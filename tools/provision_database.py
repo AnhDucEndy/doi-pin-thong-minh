@@ -10,7 +10,12 @@ from sqlalchemy import create_engine
 from psycopg import sql
 
 OWNER, RUNTIME = 'doi_pin_migrator', 'doi_pin_runtime'
-REVISIONS = ('0002_user_approval', '0009_refund_foundation', '0010_no_delivery_eligibility')
+REVISIONS = ('0002_user_approval', '0009_refund_foundation', '0010_no_delivery_eligibility', '0011_refund_retry_claim', '0012_compensation')
+COMPENSATION_COLUMNS = {
+    'compensation_operations': 'id swap_id case_id refund_id fence_operation_id created_by auth_session_id context context_hash created_at expires_at',
+    'compensation_proofs': 'id operation_id source_kind event_id actor_user_id device_id observed_at received_at payload payload_hash',
+    'compensation_finalizations': 'operation_id swap_id case_version swap_version payload payload_hash created_at',
+}
 
 # Explicit inventories from 0001/0002; catalog discovery never chooses GRANT targets.
 BASE_COLUMNS = {
@@ -77,9 +82,11 @@ def columns_for(revision):
         result.update(RECOVERY_COLUMNS)
         result.update(REFUND_COLUMNS)
         result['recovery_cases'] += ' operation_id'  # 0003
-    if revision == REVISIONS[2]:
+    if revision in REVISIONS[2:]:
         result['refund_eligibility_certificates'] += ' issued_by issuer_session_id'
         result['refund_certificate_revocations'] = 'id certificate_id revoked_at reason_code source_event_id actor_user_id correlation_id'
+    if revision == '0012_compensation':
+        result.update(COMPENSATION_COLUMNS)
     return {table: set(names.split()) for table, names in result.items()}
 
 
@@ -107,8 +114,11 @@ def grant_plan(revision, profile='runtime'):
         updates.update(recovery_operations={'consumed_at', 'cancelled_at'},
                        recovery_action_authorizations={'revoked_at'},
                        refunds={'state', 'version', 'provider_reference', 'verified_at'})
-    if revision == REVISIONS[2]:
+    if revision in REVISIONS[2:]:
         for table in ('refund_eligibility_certificates', 'refund_certificate_redemptions', 'refund_certificate_revocations'):
+            tables[table].add('INSERT')
+    if revision == '0012_compensation':
+        for table in COMPENSATION_COLUMNS:
             tables[table].add('INSERT')
     return tables, updates
 

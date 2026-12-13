@@ -70,7 +70,10 @@ class Ledger:
                 'currency': row['currency'] if row else None}
 
 
-def create_app(path=None, scenario=None, delay=2):
+def create_app(path=None, scenario=None, delay=2, *, enable_refunds=False, refund_scenario='success'):
+    # B2 development is explicit and private; existing CLI/env cannot activate it.
+    if enable_refunds and path is None:
+        raise ConfigNotReady('CONFIG_NOT_READY')
     ledger = Ledger(path or os.getenv('PAYMENT_LEDGER_PATH', ROOT / '.local/payment/ledger.sqlite3'),
                     scenario or os.getenv('PAYMENT_MOCK_SCENARIO', 'success'), delay)
     app = FastAPI(title='Private payment mock · simulation only', version='0.6.0')
@@ -104,6 +107,10 @@ def create_app(path=None, scenario=None, delay=2):
     @app.get('/mock/v1/charges/{provider_key}', operation_id='providerQueryCharge')
     def query(provider_key: UUID, authenticated=Depends(auth)):
         return ledger.query(provider_key)
+
+    if enable_refunds:
+        from simulators.payment.refunds import install_routes
+        install_routes(app, ledger, auth, scenario=refund_scenario, delay=delay)
 
     return app
 

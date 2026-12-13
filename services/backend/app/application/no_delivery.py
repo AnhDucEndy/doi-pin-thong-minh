@@ -29,8 +29,13 @@ def station_fence(session, db, station_id):
     # its successor; retain a conservative fence if metadata alone is changed.
     cases=db.table('recovery_cases')
     current=select(cases.c.operation_id).where(cases.c.operation_id.is_not(None))
-    return session.execute(select(table).where(table.c.station_id==station_id,
-        table.c.protocol_version=='0.3').order_by(table.c.id.in_(current).desc(),
+    query=select(table).where(table.c.station_id==station_id,table.c.protocol_version=='0.3')
+    if 'compensation_finalizations' in db.tables:
+        comps=db.table('compensation_operations');ps=db.table('compensation_proofs');finals=db.table('compensation_finalizations')
+        retired=select(comps.c.swap_id).join(finals,finals.c.operation_id==comps.c.id).join(
+            ps,(ps.c.operation_id==comps.c.id)&(ps.c.source_kind=='TERMINAL_ACK'))
+        query=query.where(table.c.swap_id.not_in(retired))
+    return session.execute(query.order_by(table.c.id.in_(current).desc(),
         table.c.created_at.desc(),table.c.id)).mappings().first()
 
 
@@ -157,6 +162,9 @@ def begin(session,db,actor,swap,case,body,tokens):
     table=db.table('recovery_operations');previous=None
     current=station_fence(session,db,swap['station_id'])
     prior=body.statement.predecessor_id
+    if 'compensation_operations' in db.tables:
+        from app.application.compensation import latest
+        if latest(session,db,swap['id']):refuse('RECOVERY_OPERATION_ACTIVE',409)
     if current:
         if not prior or current['id']!=prior or current['case_id']!=case['id']:
             refuse('RECOVERY_OPERATION_ACTIVE',409)
@@ -246,11 +254,11 @@ def human(session,db,actor,swap,case,op,body,tokens,source):
     return identity
 
 
-def certificate_proof(session,db,swap,case,op,tokens):
+def certificate_proof(session,db,swap,case,op,tokens,*,refund_id=None):
     proof=rows(session,db,op['id']);by_source={p['source_kind']:p for p in proof}
     if len(proof)!=3 or set(by_source)!={'SIMULATOR','TECHNICIAN','CUSTOMER'}:refuse()
     sim=by_source['SIMULATOR']
-    packet,dev=validate_observation(session,db,swap,case,op,sim['payload'])
+    packet,dev=validate_observation(session,db,swap,case,op,sim['payload'],refund_id=refund_id)
     for p in proof:
         if p['payload_hash']!=canonical_hash(p['payload']):refuse()
         if p['source_kind']!='SIMULATOR':
@@ -330,6 +338,9 @@ def revoke_contradictions(session,db,device_id,event_id):
             or pin['holder_user_id'] is not None or pin['location_kind']!='COMPARTMENT')
         if not conflict:continue
         case=r.case_for(session,db,op['swap_id']);before=audit_snapshot(session,db,case)
+        if case['state']=='RESOLVED' and 'compensation_finalizations' in db.tables:
+            finals=db.table('compensation_finalizations')
+            if session.scalar(select(finals.c.operation_id).where(finals.c.swap_id==case['swap_id'])):continue
         session.execute(insert(revocations).values(id=uuid4(),certificate_id=cert['id'],
             revoked_at=r.utcnow(),reason_code='CURRENT_PROJECTION_CONTRADICTION',source_event_id=event_id,
             correlation_id=case['swap_id']))
@@ -337,7 +348,39 @@ def revoke_contradictions(session,db,device_id,event_id):
         audit(session,db,dev,case,'ND_CERTIFICATE_REVOKED',before,certificate_id=cert['id'],source_event_id=event_id)
 
 
-def validate_observation(session,db,swap,case,op,packet):
+def refund_intent_version(session,db,swap,case,op,refund_id):
+    """Recognize only the exact audited B1 intent's own +1 swap transition.
+
+    No reconstructed timestamps/versions: the stored source is unchanged. Any
+    subsequent swap/case mutation still invalidates this decision boundary.
+    """
+    intent=r.assets.get_row(session,db,'refunds',refund_id)
+    charge=r.assets.get_row(session,db,'payments',intent['payment_id'])
+    certs=db.table('refund_eligibility_certificates');red=db.table('refund_certificate_redemptions')
+    cert=session.execute(select(certs).join(red,red.c.certificate_id==certs.c.id).where(
+        red.c.refund_id==refund_id,red.c.payment_id==charge['id'],certs.c.operation_id==op['id'])).mappings().one_or_none()
+    events=db.table('audit_events')
+    audits=session.execute(select(events).where(events.c.aggregate_type=='refund',
+        events.c.aggregate_id==refund_id,events.c.action=='REFUND_REQUEST_CREATED')).mappings().all()
+    if not cert or len(audits)!=1 or charge['swap_id']!=swap['id'] or swap['state']!='COMPENSATING':return False
+    event=audits[0];after=event['after_data'];before=event['before_data']
+    prior_swap=before.get('recovery_snapshot',{}).get('swap',{})
+    accepted_swap=after.get('recovery_snapshot',{}).get('swap',{})
+    # The immutable certificate binds the pre-intent source version. The audit
+    # binds this specific refund to that certificate and the real post-state.
+    return (event['actor_type']=='USER' and event['actor_id']==str(intent['requested_by'])
+        and before.get('refund') is None and after.get('refund',{}).get('id')==str(refund_id)
+        and after.get('references',{}).get('certificate_id')==str(cert['id'])
+        and prior_swap.get('id')==str(swap['id']) and prior_swap.get('version')==op['base_swap_version']
+        and accepted_swap.get('id')==str(swap['id']) and accepted_swap.get('version')==swap['version']
+        and accepted_swap.get('state')=='COMPENSATING'
+        and cert['payload_hash']==canonical_hash(cert['payload'])
+        and cert['payload'].get('case_version')==case['version']
+        and cert['payload'].get('swap_version')==op['base_swap_version']
+        and swap['version']==op['base_swap_version']+1)
+
+
+def validate_observation(session,db,swap,case,op,packet,*,refund_id=None):
     """Reconstruct captured history from persisted facts, then validate currentness.
 
     A current serial/complete scalar/ACK is never sufficient. Current safe
@@ -345,10 +388,13 @@ def validate_observation(session,db,swap,case,op,packet):
     """
     body=dto.P8NDObservation.model_validate(packet)
     dev=r.assets.available_device(session,db,swap['station_id'])
+    version_matches=op['base_swap_version']==swap['version']
+    if not version_matches and refund_id is not None:
+        version_matches=refund_intent_version(session,db,swap,case,op,refund_id)
     if (not dev or not dev['enabled'] or body.device_id!=dev['id'] or body.boot_id!=dev['boot_id']
             or op['context']['device_id']!=str(dev['id']) or body.operation_id!=op['id']
             or body.context_hash!=op['context_hash'] or body.actual_serial!=op['expected_serial']
-            or body.supply_compartment_id!=swap['supply_compartment_id'] or op['base_swap_version']!=swap['version']):refuse()
+            or body.supply_compartment_id!=swap['supply_compartment_id'] or not version_matches):refuse()
     events=db.table('device_events')
     all_events=session.execute(select(events).where(events.c.device_id==dev['id'])
                               .order_by(events.c.observed_at,events.c.id)).mappings().all()
