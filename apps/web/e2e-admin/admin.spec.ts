@@ -1,0 +1,130 @@
+import { test, expect } from '@playwright/test';
+import { capture, fixture, login, nav, sid, uid, did, slotid, bid, swapid, pid } from './fixtures';
+test('dashboard projection, sidebar and desktop/tablet layout', async ({ page }, info) => {
+  const model = await fixture(page); await page.setViewportSize({ width: 1440, height: 1000 }); await login(page);
+  await expect(page.getByRole('button', { name: 'Trạm online', exact: false })).toContainText('1');
+  await expect(page.getByRole('button', { name: 'Cảnh báo chưa đóng', exact: false })).toContainText('2');
+  await expect(page.getByRole('navigation').getByRole('button', { name: 'Tổng quan vận hành' })).toHaveAttribute('aria-current', 'page');
+  await capture(page, info, 'dashboard-desktop-synthetic'); await page.setViewportSize({ width: 820, height: 1180 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await capture(page, info, 'dashboard-tablet-synthetic'); expect(model.unexpected).toEqual([]);
+  expect(model.reads.some(path => path.includes('audit-events') || path.includes('station-assignments'))).toBe(false);
+});
+test('dashboard loading/error recovery does not fake numbers; zero projection is shown exactly', async ({ page }) => {
+  const model = await fixture(page); model.dashboardError = true; await login(page);
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Trạm online', exact: false })).toContainText('—');
+  model.dashboardError = false; model.dashboard = { ...model.dashboard, online_stations: 0, offline_stations: 0, open_alerts: 0, review_swaps: 0 };
+  await page.getByRole('button', { name: 'Thử tải lại', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Trạm online', exact: false })).toContainText('0');
+  expect(model.unexpected).toEqual([]);
+});
+test('accounts create, lock/unlock and change-role preserve version/idempotency', async ({ page }, info) => {
+  const model = await fixture(page); await login(page); await nav(page, 'Tài khoản'); page.on('dialog', dialog => dialog.accept());
+  await page.getByLabel('Tên tài khoản', { exact: true }).fill('khach-moi'); await page.getByLabel('Mật khẩu ban đầu').fill('synthetic-new-password'); await page.getByLabel('Vai trò mới').selectOption('CUSTOMER');
+  await page.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click(); await expect(page.getByText('khach-moi', { exact: true })).toBeVisible();
+  const row = page.getByRole('row').filter({ hasText: 'tech-demo' });
+  await row.getByRole('button', { name: 'Khóa', exact: true }).click(); await expect(row.getByText('Đã khóa', { exact: true })).toBeVisible();
+  await row.getByRole('button', { name: 'Mở khóa', exact: true }).click(); await expect(row.getByText('Hoạt động', { exact: true })).toBeVisible();
+  await page.getByLabel('Vai trò của tech-demo').selectOption('CUSTOMER'); await expect(page.getByLabel('Vai trò của tech-demo')).toHaveValue('CUSTOMER');
+  expect(model.mutations[0].body).toEqual({ username: 'khach-moi', password: 'synthetic-new-password', role: 'CUSTOMER' });
+  expect(model.mutations.slice(1).map(x => x.body)).toEqual([{ expected_version: 3, state: 'LOCKED' }, { expected_version: 4, state: 'ACTIVE' }, { expected_version: 5, role: 'CUSTOMER' }]);
+  for (const mutation of model.mutations) expect(mutation.key).toMatch(/^[0-9a-f-]{36}$/);
+  await expect(page.getByLabel('Mật khẩu ban đầu')).toHaveValue(''); await capture(page, info, 'accounts-desktop-synthetic'); expect(model.unexpected).toEqual([]);
+  const table = page.getByRole('region', { name: 'Bảng tài khoản', exact: true }); await page.getByLabel('Vai trò của admin-demo').focus(); await page.keyboard.press('Shift+Tab');
+  await expect(table).toBeFocused(); await expect(table).toHaveCSS('outline-style', 'solid');
+});
+test('assignment full replacement needs acknowledgement and explicit confirmation, including empty replacement', async ({ page }, info) => {
+  const model = await fixture(page); await login(page); await nav(page, 'Tài khoản'); await page.getByRole('button', { name: 'Phân công trạm cho tech-demo' }).click();
+  const form = page.getByRole('region', { name: 'Thay thế phân công trạm' });
+  await expect(form).toContainText('không phải phân công hiện hành');
+  const save = form.getByRole('button', { name: 'Xác nhận thay thế toàn bộ phân công' }); await expect(save).toBeDisabled();
+  await form.getByRole('checkbox', { name: 'Trạm Đại học', exact: false }).check();
+  await form.getByRole('checkbox', { name: 'Tôi hiểu đây là thay thế toàn bộ', exact: false }).check();
+  page.once('dialog', dialog => dialog.dismiss()); await save.click(); expect(model.mutations).toHaveLength(0);
+  await capture(page, info, 'assignments-desktop-synthetic');
+  page.once('dialog', dialog => dialog.accept()); await save.click();
+  await expect.poll(() => model.mutations.length).toBe(1); expect(model.mutations[0]).toMatchObject({ method: 'PUT', path: `/v1/users/${uid}/station-assignments`, body: { station_ids: [sid] } });
+  await expect(save).toBeDisabled(); await form.getByRole('checkbox', { name: 'Trạm Đại học', exact: false }).uncheck();
+  await form.getByRole('checkbox', { name: 'Tôi hiểu đây là thay thế toàn bộ', exact: false }).check(); page.once('dialog', dialog => dialog.accept()); await save.click();
+  await expect.poll(() => model.mutations.length).toBe(2); expect(model.mutations[1].body).toEqual({ station_ids: [] }); expect(model.unexpected).toEqual([]);
+});
+test('station create/update, compartment maintenance/retirement and add slot match actual DTOs', async ({ page }, info) => {
+  const model = await fixture(page); await login(page); await nav(page, 'Trạm và ngăn tủ'); page.on('dialog', dialog => dialog.accept());
+  await page.getByText('Tạo trạm mới', { exact: true }).click(); await page.getByLabel('Mã trạm', { exact: true }).fill('DEMO-B'); await page.getByLabel('Tên trạm', { exact: true }).fill('Trạm mới'); await page.getByLabel('Địa chỉ', { exact: true }).fill('Khu B'); await page.getByRole('button', { name: 'Tạo trạm', exact: true }).click();
+  await expect.poll(() => model.mutations.length).toBe(1);
+  await page.getByRole('button', { name: 'Quản lý trạm Trạm Đại học', exact: false }).click();
+  await page.getByLabel('Tên trạm cập nhật').fill('Trạm Đại học cập nhật'); await page.getByRole('button', { name: 'Lưu thông tin trạm' }).click();
+  await expect(page.getByRole('region', { name: 'Quản lý chi tiết trạm' }).getByRole('heading', { name: 'Trạm Đại học cập nhật', exact: true })).toBeVisible();
+  await page.getByLabel('Lý do ngăn 1').fill('Bảo trì mô phỏng'); await page.getByRole('button', { name: 'Bảo trì ngăn 1' }).click();
+  await expect(page.getByRole('button', { name: 'Ngừng vĩnh viễn ngăn 1' })).toBeVisible();
+  await page.getByLabel('Lý do ngăn 1').fill('Ngừng mô phỏng'); await page.getByRole('button', { name: 'Ngừng vĩnh viễn ngăn 1' }).click();
+  await expect(page.getByText('Ngừng vĩnh viễn', { exact: true })).toBeVisible(); await page.getByLabel('Số ngăn mới').fill('2'); await page.getByRole('button', { name: 'Thêm ngăn' }).click();
+  await expect(page.getByText('NGĂN 2', { exact: true })).toBeVisible();
+  expect(model.mutations[0].body).toEqual({ code: 'DEMO-B', name: 'Trạm mới', address: 'Khu B' });
+  expect(model.mutations[1].body.expected_version).toBe(2);
+  expect(model.mutations[2].body).toEqual({ expected_version: 4, action: 'SET_MAINTENANCE', reason: 'Bảo trì mô phỏng' });
+  expect(model.mutations[3].body).toEqual({ expected_version: 5, action: 'RETIRE', reason: 'Ngừng mô phỏng' });
+  expect(model.mutations[4].body).toEqual({ slot_no: 2 }); await capture(page, info, 'station-management-synthetic'); expect(model.unexpected).toEqual([]);
+});
+test('device toggle and battery management contain no device provisioning or Technician actions', async ({ page }) => {
+  const model = await fixture(page); await login(page); page.on('dialog', dialog => dialog.accept()); await nav(page, 'Thiết bị và IoT');
+  await page.getByRole('button', { name: 'Vô hiệu hóa TỦ-DEMO-01' }).click(); await expect(page.getByRole('button', { name: 'Kích hoạt TỦ-DEMO-01' })).toBeVisible();
+  expect(model.mutations[0]).toMatchObject({ method: 'PATCH', path: '/v1/devices/' + did, body: { expected_version: 5, enabled: false } });
+  await expect(page.getByRole('button', { name: 'Đăng ký thiết bị' })).toHaveCount(0); await nav(page, 'Pin và BMS');
+  await page.getByText('Đăng ký pin', { exact: true }).click(); await page.getByLabel('Serial pin').fill('PIN-MOI'); await page.getByRole('button', { name: 'Đăng ký hồ sơ pin' }).click();
+  await expect.poll(() => model.mutations.length).toBe(2); expect(model.mutations[1].body).toEqual({ serial: 'PIN-MOI', family: 'DEMO_FAMILY_A', location_kind: 'UNKNOWN' });
+  await page.getByRole('button', { name: 'Xem pin PIN-DEMO-01' }).click(); await expect(page.getByRole('region', { name: 'BMS chỉ đọc' })).toContainText('82');
+  await page.getByLabel('Lý do ngừng pin').fill('Ngừng demo'); await page.getByRole('button', { name: 'Yêu cầu ngừng pin' }).click(); await expect(page.getByRole('button', { name: 'Yêu cầu ngừng pin' })).toHaveCount(0);
+  expect(model.mutations[2].body).toEqual({ expected_version: 2, action: 'RETIRE', reason: 'Ngừng demo' }); expect(model.unexpected).toEqual([]);
+});
+test('swap/payment detail and explicit charge reconciliation never complete handover', async ({ page }, info) => {
+  const model = await fixture(page); await login(page); await nav(page, 'Giao dịch và khoản thu'); await page.getByRole('button', { name: 'Xem giao dịch ' + swapid }).click();
+  const charge = page.getByRole('region', { name: 'Khoản thu Admin' }); await expect(charge).toContainText('UNKNOWN');
+  await capture(page, info, 'transactions-unknown-synthetic'); await page.getByLabel('Lý do đối soát').fill('Kiểm tra khoản thu chưa rõ'); page.once('dialog', dialog => dialog.accept()); await page.getByRole('button', { name: 'Đối soát cùng khoản thu' }).click();
+  await expect(charge).toContainText('SUCCEEDED'); expect(model.mutations[0]).toMatchObject({ path: `/v1/payments/${pid}/reconcile`, body: { expected_version: 3, reason: 'Kiểm tra khoản thu chưa rõ' } });
+  expect(model.swap.state).toBe('REVIEW_REQUIRED'); await expect(page.getByText('Đổi pin mô phỏng đã hoàn tất:', { exact: false })).toHaveCount(0);
+  await nav(page, 'Cảnh báo'); await expect(page.getByText('ACKNOWLEDGED', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Xác nhận đã đọc|Đóng cảnh báo|Refund|Mở cửa/ })).toHaveCount(0); expect(model.unexpected).toEqual([]);
+});
+test('assignment mutation timeout remains uncertain across navigation and prevents duplicate PUT', async ({ page }) => {
+  await page.clock.install(); const model = await fixture(page); model.timeoutAssignment = true; await login(page); await nav(page, 'Tài khoản'); await page.getByRole('button', { name: 'Phân công trạm cho tech-demo' }).click();
+  const form = page.getByRole('region', { name: 'Thay thế phân công trạm' }); await form.getByRole('checkbox', { name: 'Tôi hiểu đây là thay thế toàn bộ', exact: false }).check();
+  page.once('dialog', dialog => dialog.accept()); await form.getByRole('button', { name: 'Xác nhận thay thế toàn bộ phân công' }).click(); await expect.poll(() => model.mutations.length).toBe(1);
+  await page.clock.fastForward(31_000); await expect(form.getByRole('alert')).toContainText('Yêu cầu quá thời gian chờ.');
+  await nav(page, 'Tổng quan vận hành'); await nav(page, 'Tài khoản'); await page.getByRole('button', { name: 'Phân công trạm cho tech-demo' }).click();
+  await expect(page.getByRole('region', { name: 'Thay thế phân công trạm' }).getByRole('button', { name: 'Xác nhận thay thế toàn bộ phân công' })).toBeDisabled();
+  expect(model.mutations).toHaveLength(1); expect(model.unexpected).toEqual([]);
+});
+test('access-denied accounts refresh removes previously loaded privileged rows', async ({ page }) => {
+  const model = await fixture(page); await login(page); await nav(page, 'Tài khoản'); await expect(page.getByText('tech-demo', { exact: true })).toBeVisible();
+  model.denyUsers = true; await page.getByRole('button', { name: 'Tải lại', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('không có quyền'); await expect(page.getByText('tech-demo', { exact: true })).toHaveCount(0);
+  expect(model.unexpected).toEqual([]);
+});
+test('dashboard loading is explicit while the server projection is pending', async ({ page }) => {
+  const model = await fixture(page); let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/v1/dashboard', async route => { await pending; await route.fulfill({ json: model.dashboard }); });
+  await login(page); await expect(page.getByRole('status')).toContainText('Đang tải dữ liệu mới nhất');
+  await expect(page.getByRole('button', { name: 'Trạm online', exact: false })).toContainText('—');
+  release(); await expect(page.getByRole('button', { name: 'Trạm online', exact: false })).toContainText('1');
+  expect(model.unexpected).toEqual([]);
+});
+test('RFID link/revoke preserve FR09 without a fabricated credential list', async ({ page }) => {
+  const model = await fixture(page); await login(page); await nav(page, 'QR/RFID và giữ tài nguyên');
+  await page.getByLabel('RFID mô phỏng', { exact: true }).fill('SYNTHETIC-RFID');
+  await page.getByRole('button', { name: 'Liên kết RFID', exact: true }).click();
+  await expect(page.getByText('Kết quả yêu cầu:', { exact: false })).toContainText('credential-fixture');
+  await expect(page.getByLabel('RFID mô phỏng', { exact: true })).toHaveValue('');
+  expect(model.mutations[0].body).toEqual({ rfid_value: 'SYNTHETIC-RFID' });
+  await page.getByLabel('ID credential cần thu hồi').fill('credential-fixture'); page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: 'Thu hồi RFID', exact: true }).click();
+  await expect(page.getByText('Kết quả yêu cầu:', { exact: false })).toContainText('Đã thu hồi');
+  expect(model.mutations[1].body).toBeNull(); expect(model.mutations).toHaveLength(2); expect(model.unexpected).toEqual([]);
+});
+test('self role change leaves Admin workspace and requires login again', async ({ page }) => {
+  const model = await fixture(page); await login(page); await nav(page, 'Tài khoản');
+  page.once('dialog', dialog => dialog.accept()); await page.getByLabel('Vai trò của admin-demo').selectOption('CUSTOMER');
+  await expect(page.getByRole('button', { name: 'Đăng nhập →' })).toBeVisible(); await expect(page.getByRole('navigation')).toHaveCount(0);
+  expect(model.mutations[0].body).toEqual({ expected_version: 1, role: 'CUSTOMER' }); expect(model.unexpected).toEqual([]);
+});
