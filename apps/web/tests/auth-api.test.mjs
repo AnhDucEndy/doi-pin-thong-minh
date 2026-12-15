@@ -32,6 +32,17 @@ test('typed adapter preserves mutation body, version and caller idempotency key 
   assert.deepEqual(await api('/v1/users/user', 'PATCH', { expected_version: 3, state: 'LOCKED' }, 'same-key'), { version: 4 });
   assert.equal(calls, 1);
 });
+test('refund quiescence refusal stays explicit without automatic resubmission', async () => {
+  let calls = 0;
+  const api = make(async () => {
+    calls++;
+    return Response.json({ code: 'QUIESCENCE_REQUIRED' }, { status: 409 });
+  });
+  await assert.rejects(api('/v1/payments/example/refund', 'POST', {}, 'key'), error =>
+    error.status === 409 && error.code === 'QUIESCENCE_REQUIRED' && !error.outcomeUnknown &&
+    error.message.includes('hạn bằng chứng'));
+  assert.equal(calls, 1);
+});
 test('anonymous login omits bearer and incorrect credentials do not revoke another session', async () => {
   let revoked = 0;
   const api = make(async (_, init) => {

@@ -1,5 +1,6 @@
 export type StationAvailability = { station_id: string; name: string; address: string; operational_state: string; available_count: number; as_of: string };
 export type Swap = {
+  recovery_confirmation?: import('./noDeliveryModel').Projection;
   customer_id?: string; compensation_confirmation?: import('./compensationModel').View['compensation_confirmation'];
   id: string; station_id: string; state: string; version: number; verified_via: string;
   amount_minor: number | null; currency: string; created_at: string;

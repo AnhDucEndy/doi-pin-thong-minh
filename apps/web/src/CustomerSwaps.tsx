@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Compensation } from './Compensation';
+import { NoDelivery } from './NoDelivery';
 import QRCode from 'qrcode';
 import type { Api, Page } from './api';
 import { customerMutations } from './customerMutations';
@@ -74,13 +75,21 @@ function CustomerQr({ api, initialStation, hasActive, checking, guardError, onRe
     {hasActive ? <p className="message">Bạn đã có phiên đang hoạt động. Tiếp tục phiên hiện tại bên dưới.</p> : <><label>Trạm xác thực<select value={station} onChange={event => setStation(event.target.value)} disabled={busy || (!!qr && expires !== 0)}>{stations.data?.map(s => <option value={s.station_id} key={s.station_id}>{s.name} · {stationLabels[s.operational_state] ?? s.operational_state}</option>)}</select></label><button className="primary" disabled={busy || checking || !station || !stations.data?.some(s => s.station_id === station) || !!stations.error || blocked || (!!qr && expires !== 0)} onClick={() => void create()}>{busy ? 'Đang cấp mã…' : qr && expires === 0 ? 'Cấp QR mới' : 'Cấp QR một lần'}</button></>}
     {blocked && <p role="status">Yêu cầu cấp QR chưa rõ kết quả. Không tự tạo mã khác; hãy kiểm tra trạng thái tại trạm.</p>}
     <p className="hint">Bạn cũng có thể dùng RFID đã được cấp tại bộ đọc của trạm.</p></div>
-    {qr && !hasActive && <div className="qr-display">{expires === 0 ? <p role="status">QR đã hết hạn trên đồng hồ trình duyệt. Cấp mã mới; Backend xác nhận hiệu lực khi quét.</p> : <>{image && <img src={image} width="220" height="220" alt="QR xác thực một lần"/>}<p>Còn khoảng {expires} giây</p><p className="hint">Sau khi quét, phiên sẽ xuất hiện bên dưới. Mã chỉ ở bộ nhớ phiên.</p></>}</div>}
+    {qr && !hasActive && <div className="qr-display">{expires === 0 ? <p role="status">QR đã hết hạn trên đồng hồ trình duyệt. Cấp mã mới; Backend xác nhận hiệu lực khi quét.</p> : <>{image && <img src={image} width="220" height="220" alt="QR xác thực một lần"/>}<p>Còn khoảng {expires} giây</p>
+      {location.hostname === '127.0.0.1' && <>
+        <button onClick={async () => {
+          try { await navigator.clipboard.writeText(qr.qr_token); setError(''); }
+          catch { setError('Không thể sao chép. Kiểm tra quyền clipboard của trình duyệt.'); }
+        }}>Sao chép mã cho bộ đọc mô phỏng</button>
+        <p className="hint">Chỉ dán vào bộ đọc tại trạm. Mã có thể lưu trong lịch sử clipboard.</p>
+      </>}
+      <p className="hint">Sau khi quét, phiên sẽ xuất hiện bên dưới.</p></>}</div>}
   </section>;
 }
 
 function CustomerSwapDetail({ api, id, owner, onChanged }: { owner: string; api: Api; id: string; onChanged: () => void }) {
   const load = useCallback(() => api<Swap>(`/v1/swaps/${id}`), [api, id]);
-  const detail = useResource('detail:' + id, load, 3000);
+  const detail = useResource('detail:' + id, load, 1000);
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const alive = useRef(true); const journal = customerMutations(api); const now = useNow();
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -103,6 +112,8 @@ function CustomerSwapDetail({ api, id, owner, onChanged }: { owner: string; api:
     {swap && <><span className={'badge ' + (swap.state === 'REVIEW_REQUIRED' ? 'muted' : '')}>{swapLabels[swap.state] ?? swap.state}</span>
       <dl className="detail-grid"><div><dt>Mã phiên</dt><dd>{swap.id}</dd></div><div><dt>Trạm</dt><dd>{swap.station_id}</dd></div><div><dt>Tạo lúc</dt><dd>{dateTime(swap.created_at)}</dd></div><div><dt>Xác thực</dt><dd>{swap.verified_via}</dd></div><div><dt>Phí theo báo giá</dt><dd>{money(swap.amount_minor, swap.currency)}</dd></div><div><dt>Phiên bản dữ liệu</dt><dd>{swap.version}</dd></div></dl>
       {!detail.error && swap.compensation_confirmation && swap.customer_id === owner && <Compensation owner={owner} role="CUSTOMER" api={api} id={id} onChange={detail.refresh}/>}
+      {!detail.error && !swap.compensation_confirmation && swap.recovery_confirmation?.protocol_version === '0.3' && swap.customer_id === owner &&
+        <NoDelivery key={swap.recovery_confirmation.operation_id} view={swap} owner={owner} role="CUSTOMER" api={api} id={id} refresh={detail.refresh}/>}
       {swap.state === 'RESERVED' && <div className="message"><p>Hạn giữ pin: {dateTime(swap.reservation_expires_at)}</p><p>{expires === 0 ? 'Đã đến hạn trên đồng hồ trình duyệt. Chờ Backend xác nhận, không tự coi là đã hủy.' : expires == null ? 'Chưa có thời hạn hợp lệ. Hãy tải lại trạng thái.' : `Còn khoảng ${expires} giây để chấp thuận phí.`}</p></div>}
       <div className="customer-actions">{swap.state === 'VERIFIED' && <button className="primary" disabled={busy || detail.loading || !!detail.error || reserveBlocked || cancelBlocked} onClick={() => void change('reserve')}>Giữ pin và hai ngăn</button>}
       {['VERIFIED', 'RESERVED'].includes(swap.state) && <button disabled={busy || detail.loading || !!detail.error || reserveUnconfirmed || cancelBlocked || journal.attempts.has('consent:' + id)} onClick={() => { if (confirm('Hủy phiên trước thanh toán? Hệ thống sẽ kiểm tra trạng thái mới nhất.')) void change('cancel'); }}>Hủy trước thanh toán</button>}</div>

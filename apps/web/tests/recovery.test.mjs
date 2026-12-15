@@ -10,11 +10,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 const root = path.resolve(import.meta.dirname, '..');
 const output = path.join(root, '.cache', 'recovery-test-' + Date.now());
 await fs.mkdir(output, { recursive: true });
-for (const name of ['compensationModel','Compensation','customerMutations','recoveryModel', 'Recovery', 'Refund', 'api', 'CustomerUI', 'AdminUI', 'customerModel']) {
-  const source = await fs.readFile(path.join(root, 'src', name + (['Compensation','Recovery','Refund','CustomerUI','AdminUI'].includes(name) ? '.tsx' : '.ts')), 'utf8');
+const modules = ['noDeliveryModel','NoDelivery','compensationModel','Compensation','customerMutations','recoveryModel', 'Recovery', 'Refund', 'api', 'CustomerUI', 'AdminUI', 'customerModel'];
+for (const name of modules) {
+  const source = await fs.readFile(path.join(root, 'src', name + (['NoDelivery','Compensation','Recovery','Refund','CustomerUI','AdminUI'].includes(name) ? '.tsx' : '.ts')), 'utf8');
   const result = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-  await fs.writeFile(path.join(output, name + '.mjs'), ['compensationModel','Compensation','customerMutations','recoveryModel','Refund','api','CustomerUI','AdminUI','customerModel'].reduce((code, dep) => code.replaceAll("'./" + dep + "'", "'./" + dep + ".mjs'"), result));
+  await fs.writeFile(path.join(output, name + '.mjs'), modules.reduce((code, dep) => code.replaceAll("'./" + dep + "'", "'./" + dep + ".mjs'"), result));
 }
 const model = await import(pathToFileURL(path.join(output, 'recoveryModel.mjs')));
 const { RecoveryDetails } = await import(pathToFileURL(path.join(output, 'Recovery.mjs')));

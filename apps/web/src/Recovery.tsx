@@ -1,4 +1,6 @@
 import { Compensation } from './Compensation';
+import { NoDelivery } from './NoDelivery';
+import { isND, type NDView } from './noDeliveryModel';
 import { isCompensation } from './compensationModel';
 import { RefundForSwap } from './Refund';
 import { useEffect, useMemo, useState } from 'react';
@@ -79,7 +81,19 @@ export function Recovery({ api, role, owner }: { owner: string; api: Api; role: 
     const timer = setInterval(() => tick(n => n + 1), 1000);
     return () => { clearInterval(timer); client.reset(); };
   }, [client]);
-  const op = record ? operationOf(record, role) : undefined;
+  const nd = record as NDView | null;
+  const currentND = !!nd && isND(nd);
+  const op = record && !currentND ? operationOf(record, role) : undefined;
+  async function refreshND() {
+    if (!loaded || client.busy) return;
+    try { await client.load(loaded); }
+    catch (e) { client.reset(); setError((e as Error).message); }
+  }
+  useEffect(() => {
+    if (!loaded || !record || busy || op || isCompensation(record) || record.state === 'RESOLVED') return;
+    const timer = setTimeout(() => void refreshND(), 1000);
+    return () => clearTimeout(timer);
+  }, [loaded, record, busy, client, op]);
   async function load(id: string) {
     if (client.busy) return;
     setBusy(true); setError(''); setNotice(''); client.reset();
@@ -121,6 +135,9 @@ export function Recovery({ api, role, owner }: { owner: string; api: Api; role: 
     {record && <>
       {!isCompensation(record) && <button disabled={busy} onClick={() => void load(loaded)}>Làm mới trước thao tác</button>}
       {isCompensation(record) ? <Compensation key={loaded} id={loaded} role={role} owner={owner} api={api}/> : <>
+      {nd && <NoDelivery key={loaded + (nd.operation?.operation_id ?? nd.recovery_confirmation?.operation_id ?? '')}
+        view={nd} api={api} id={loaded} owner={owner} role={role} refresh={refreshND}/>}
+      {!currentND && <>
       <RecoveryDetails record={record} role={role} />
       {role === 'TECHNICIAN' && record.state !== 'RESOLVED' && <>
         <label>Ghi chú<input value={note} onChange={e => setNote(e.target.value)} disabled={busy} /></label>
@@ -152,6 +169,7 @@ export function Recovery({ api, role, owner }: { owner: string; api: Api; role: 
           : 'Đối soát pin theo operation hiện hành.'}</p>
         <button disabled={!enabled('CONFIRM')} onClick={() => void act('CONFIRM')}>Customer CONFIRM — {labels[stageOf(op)]}</button>
         <button disabled={!enabled('REJECT')} onClick={() => void act('REJECT')}>Customer REJECT — {labels[stageOf(op)]}</button>
+      </>}
       </>}
       </>}
       {role === 'ADMIN' && <><p>Admin chỉ xem bằng chứng vật lý; Refund là quyết định tài chính riêng do Backend kiểm tra.</p><RefundForSwap key={loaded} api={api} id={loaded}/></>}

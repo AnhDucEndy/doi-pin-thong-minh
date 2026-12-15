@@ -6,6 +6,7 @@ export type Page<T> = { items: T[]; next_cursor: string | null };
 export type Api = <T = any>(path: string, method?: string, data?: unknown, key?: string) => Promise<T>;
 
 const messages: Record<string, string> = {
+  QUIESCENCE_REQUIRED: 'QUIESCENCE_REQUIRED — Chưa xác minh được thiết bị đã xử lý xong các lệnh và sự kiện. Hãy kiểm tra lại trạng thái và hạn bằng chứng trước khi quyết định.',
   REFUND_RETRY_NOT_AUTHORIZED: 'REFUND_RETRY_NOT_AUTHORIZED — Backend chưa cho phép retry khoản hoàn. Tải lại trạng thái; không tạo intent mới.',
   REFUND_EVIDENCE_REQUIRED: 'REFUND_EVIDENCE_REQUIRED — Cần nguồn bằng chứng hợp lệ và mới từ Backend; không tự đổi timestamp.',
   REFUND_RESULT_MISMATCH: 'REFUND_RESULT_MISMATCH — Kết quả hoàn không khớp, cần đối soát.',

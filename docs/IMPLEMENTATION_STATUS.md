@@ -1,5 +1,29 @@
 # Trạng thái triển khai hệ thống đổi pin thông minh
 
+## INT-04 · Hoàn tiền và bù trừ live · 15/12/2026 (+07)
+
+Trên B3 0012, Chromium chạy ba vai trò qua React và FastAPI với hai schema và bộ ledger riêng. OLD_POSSESSION (b3_test_e38d82eb67974748) kết thúc CLOSED_COMPENSATED v7, case RESOLVED v11, không tác động vật lý. OLD_RETURN (b3_test_21a02680f6fd45da) kết thúc CLOSED_COMPENSATED v9, case RESOLVED v15, một lần nhận pin ban đầu và một lần trả pin bù trừ được cấp phép. Mỗi ca giữ CUSTOMER-B001 cho chủ cũ, không giao pin mới, một Charge và một Refund 9.000 VND cùng SUCCEEDED. Worker xử lý kết quả Refund trực tiếp. Mock ghi sự kiện callback, chưa thử chuyển callback Refund riêng. Mỗi ca giải phóng cả ba holds. Cùng mã QR gặp 409 RECOVERY_FENCE_CONFLICT trước ACK rồi VERIFIED sau ACK. Phiên kiểm tra tiếp theo được hủy trước thanh toán. Denials vẫn chặn swap, operation và command. Không còn outbox chưa chuyển hoặc alert ở hai ca thành công.
+
+Lần A đầu tiên (b3_test_32c6c0a507c74df0) bị từ chối 409 QUIESCENCE_REQUIRED khi có chu kỳ telemetry mới, không có Refund hoặc redemption. Giữ nguyên ca này. Phiên A tiếp theo dùng dữ liệu hoàn toàn mới. Cả ba launcher đã dừng. Evidence .local/int04-1797270315739/ gồm A (lần bị từ chối), A2 và B (run.log, verified.json, claim.json và ảnh). Thời gian giây A2/B từ quan sát đến chứng nhận 3,832/2,280, từ chứng nhận đến claim 4,520/6,746 và từ biên nhận đầu đến settlement 2,537/10,464. B mất 2,398 giây từ PRE đến cấp phép và 3,328 giây từ POST đến settlement. Không gia hạn TTL 120 giây hoặc freshness 15 giây.
+
+Để trải nghiệm, mở một phiên [INT-02](INT02.md) mới cho từng nhánh, chuẩn bị sẵn ba cửa sổ đăng nhập. A dùng nack S01 <OPEN_RETURN_ID>. B dùng command S01 <OPEN_RETURN_ID> rồi nack-supply S01 <OPEN_SUPPLY_ID>. Làm theo INT-03 bên dưới. Sau verify, kiểm tra tín hiệu S01 CYCLE_PROCESSED và chứng nhận còn hạn trước khi Admin yêu cầu hoàn, nhập refund một lần rồi tải lại khoản hoàn. Chỉ đi tiếp khi SUCCEEDED. Technician chọn nhánh đúng theo vị trí pin, chạy inspect S01 <operation_id_8C>, hai bên đối chiếu và xác nhận. Riêng B cần cấp phép, kiểm tra chu kỳ đã xử lý và hạn PRE, nhập return S01 <operation_id_8C>, đối chiếu POST rồi hai bên xác nhận lần nữa. Technician chốt bù trừ, sau khi Backend xác nhận mới chạy committed S01 <operation_id_8C>. Tín hiệu chu kỳ chỉ là thông tin, không cấp quyền hay gia hạn bằng chứng. Dừng và đối soát nếu trạng thái không rõ.
+
+Launcher 21/21, Node 59/59, Browser fixtures 34/34. Sau hai lượt live hoàn tất, bổ sung thông báo UI cho lỗi quiescence, Node API 9/9, chạy lại 12/12 fixture Refund và build PASS. Chưa xác minh toàn bộ ma trận race, crash, fresh-proof và thao tác thủ công trong 15 giây. Activation mặc định tắt, S2 4/8. Các cổng nghiệm thu vẫn mở.
+
+## INT-03 · Recovery 0.3 trên full stack · 14/12/2026 (+07)
+
+Sau giao dịch bình thường INT-02, đã xác minh một ca mới trên B3 cô lập, schema `b3_test_b50b89d540114511` tại 0012. Chromium thao tác trên UI thật. Mock xác nhận Charge 9.000 VND. Simulator từ chối OPEN_RETURN, đưa giao dịch vào REVIEW_REQUIRED. Technician khởi tạo VERIFY_NO_DELIVERY, Simulator cùng boot gửi biên nhận chỉ đọc, Technician chứng thực và Customer chủ giao dịch xác nhận qua chi tiết phiên. Backend cấp chứng nhận `c0a9cefe-df76-4c5a-afc9-c9587044d05f` tại case v6, Admin thấy chứng nhận và biểu mẫu B4. Chứng nhận chỉ có hiệu lực đến thời hạn gốc, không dùng lại cho INT-04.
+
+Đối chiếu sau chạy cho thấy EVIDENCE_RECORDED, new_pin_delivered=NO, old_pin_settled=false, custody không đổi, ba holds còn khóa, fence ACTIVE, không hiệu ứng vật lý hay Refund. Phiên đã dừng. Evidence local nằm ở `.local/int03-1797264688984/`. Kết quả development gồm Node 59/59, Browser fixture 0.3 6/6 và Refund/Compensation 28/28, launcher 12/12, build và một ca live PASS. Chưa chạy live successor, đối soát Refund hoặc bù trừ trong INT-03. B1b, B5, 8C final và MVP vẫn mở. S2 giữ 4/8.
+
+Để trải nghiệm, dùng [launcher INT-02](INT02.md) với ba phiên đăng nhập riêng. Trên phiên mô phỏng mới, thay lệnh trả pin bằng `nack S01 <ID OPEN_RETURN>` để từ chối lệnh đang chờ. Sau REVIEW_REQUIRED, tra ID phiên trong Recovery của Technician và Admin. Technician nhập ghi chú, bắt đầu kiểm tra và chuẩn bị serial đã kiểm tra. Customer mở chi tiết phiên. Chạy `verify S01 <operation_id>` với đúng trạm và nhập mật khẩu Technician tại prompt ẩn. Chỉ chứng thực khi đã đối chiếu thực tế. Sau hai lời chứng, Technician chủ động yêu cầu cấp chứng nhận. Bằng chứng tối đa 15 giây, lượt kiểm tra 120 giây. Chỉ tạo lượt kế tiếp khi lượt trước bị từ chối hoặc hết hạn và Backend cho phép. Không tự động gửi lại.
+
+## Full stack INT-01 — 13/12/2026 (+07)
+
+Đã hợp nhất Backend c219a66 và Frontend 6a5727f tại 48a0cf3 trên nhánh WIP. Phạm vi development gồm B2 mock Refund bền vững, B3 worker/permit/reconciliation, B4 API và UI, Fresh-proof continuation, 8C Backend và UI theo P8-COMP-0.1, migrations 0011–0012. Refund và Compensation vẫn tắt theo mặc định.
+
+[Launcher Windows INT-01](INT01.md) đã khởi động trên schema B3 mới qua 0012_compensation. Đã kiểm tra Vite, API, mock, tick rỗng Payment/Refund, Device worker, hai Simulator, đăng nhập và đọc dữ liệu theo ba vai trò trên Chromium thật, dừng và đọc lại dữ liệu. INT-02 còn cần kiểm tra giao dịch end-to-end. B1b, S2–S5/G9, B5, nghiệm thu 8C và MVP vẫn mở. S2 giữ allocation 4/8. Các mục bên dưới là checkpoint lịch sử.
+
 ## S2/X06 execution checkpoint — 04/12/2026 (+07)
 
 **User approved separate S2 cap6; allocation0/6, actual execution NOT RUN. ENVIRONMENT BLOCKED.** Latest bounded read-only check: existing G6 healthy/accepting/restart0/OOMfalse, no matching competing Python business process, disk150.02GiB; RAM0.78GiB fails reviewed strictly>2GiB gate. Stopped before new controls, admission/authority or allocation; no retry or environment changes.

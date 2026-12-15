@@ -22,3 +22,8 @@ header{gap:12px;flex-wrap:wrap}.brand{max-width:100%}.environment{flex-shrink:0}
 :is(button,a,input,select,textarea,summary,.table-scroll):focus-visible{outline:3px solid var(--color-focus);outline-offset:3px}.table-scroll{border-radius:6px;scroll-margin:20px;overscroll-behavior-x:contain}input,select{scroll-margin:20px}button{white-space:normal;overflow-wrap:anywhere}.message{line-height:1.6}.message p{color:inherit}.bms-plot svg text{fill:var(--color-muted)}.bms-plot .chart-unit{font-weight:600}.bms-plot .chart-caption{color:var(--color-muted);font-size:12px}
 .skip-link{position:absolute;left:16px;top:8px;z-index:10;padding:12px 18px;background:var(--color-surface);border:2px solid var(--color-focus);border-radius:8px;transform:translateY(-160%)}.skip-link:focus{transform:translateY(0)}
 @media(max-width:360px){header,main,footer{padding-left:16px;padding-right:16px}.environment{width:100%}.module-nav{gap:8px}.module-nav button{font-size:12px}.customer-tabs button{padding:10px}.pagination{flex-wrap:wrap}.profile{padding:20px}}
+.nd-panel{border-left:4px solid #24735e;overflow-wrap:anywhere;margin:16px 0;background:#f6faf7}
+.nd-panel pre{white-space:pre-wrap;max-height:18rem;overflow:auto;font-size:.85rem}
+.nd-panel details,.nd-panel label{margin:12px 0}
+.nd-sources{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.nd-sources li{display:grid;gap:4px;background:white;border:1px solid #cbded3;padding:12px;border-radius:12px}
