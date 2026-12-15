@@ -144,6 +144,29 @@ test('Closed compensation does not imply successful delivery or active controls'
   await expect(button(page,'Xác nhận đúng')).toHaveCount(0);
   await expect(page.getByText('Đổi pin mô phỏng đã hoàn tất',{exact:false})).toHaveCount(0);
 });
+test('Settlement and terminal ACK are independent read states', async({page})=>{
+  const {m}=await recovery(page,true,true);
+  m.view.state='RESOLVED';
+  m.view.limits={expires_at:m.view.expires_at,proof_deadline:null,terminal_ack:false};
+  await expect(panel(page)).toContainText('Chờ Terminal ACK');
+  m.view.limits.terminal_ack=true;
+  await expect(panel(page)).toContainText('Đã nhận Terminal ACK');
+  await expect(panel(page)).not.toContainText('Trạm vẫn bị khóa');
+  expect(m.posts).toHaveLength(0);
+});
+
+test('A fresh POST does not reset the original PRE deadline', async({page})=>{
+  const {m,append}=await recovery(page,true);
+  await button(page,'Bắt đầu quy trình trả pin cũ').click();
+  await expect(panel(page)).toContainText('OLD-012');
+  append(proof('SIMULATOR'),proof('TECHNICIAN',true),proof('CUSTOMER',true),
+    proof('AUTHORIZATION'),proof('POST_SIMULATOR'));
+  m.view.limits={expires_at:m.view.expires_at,proof_deadline:new Date(Date.now()-1000).toISOString(),terminal_ack:false};
+  await expect(panel(page)).toContainText('Bằng chứng còn tối đa 0 giây');
+  await expect(button(page,'Xác nhận đúng')).toBeDisabled();
+  expect(m.posts).toHaveLength(1);
+});
+
 test('Expired operation hides decisions but retains proof and expiry',async({page})=>{
   const {m,append}=await recovery(page,false);
   await button(page,'Kiểm tra pin khách đang giữ').click();

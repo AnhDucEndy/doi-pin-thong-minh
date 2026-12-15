@@ -136,6 +136,49 @@ def service(sim, action, operation, token):
     return perform(sim, matches[0], technician_token=token)
 
 
+class OperatorMenu:
+    """Numbers belong to this process only. Never reassign a number to another task."""
+    def __init__(self):
+        self.items = {}
+
+    def show(self, station, kind, identity, actions):
+        key = (station, kind, identity, actions)
+        number = self.items.setdefault(key, str(len(self.items) + 1))
+        print(f'{station} {kind} {identity} | ' + ' / '.join(
+            f'{action} {station} {number}' for action in actions), flush=True)
+
+    def command(self, station, item):
+        kind = item['kind']
+        if kind in ('OPEN_RETURN', 'OPEN_SUPPLY'):
+            self.show(station, kind, item['id'], ('command', 'nack' if kind == 'OPEN_RETURN' else 'nack-supply'))
+
+    def resolve(self, args):
+        if len(args) != 3 or not args[2].isdecimal():
+            return args
+        action, station, number = args
+        for (code, kind, identity, actions), index in self.items.items():
+            if index == number and code == station and action in actions:
+                return [action, station, identity]
+        raise Refused('UNKNOWN_SELECTION')
+
+    def display(self, sim):
+        code = sim.code
+        commands = sim.http.get('/v1/device/commands', params={'limit': 100}).raise_for_status().json()['items']
+        tasks = sim.http.get('/v1/device/recovery-tasks').raise_for_status().json()['items']
+        print(f'{code} | DEMO-{code} | boot {sim.boot} | {len(commands)} commands | {len(tasks)} tasks')
+        for row in sim.conn.execute('SELECT id,status,effects FROM commands ORDER BY rowid DESC LIMIT 3'):
+            print('ledger', *row)
+        for item in commands:
+            self.command(code, item)
+        for task in tasks:
+            kind = task.get('task_kind')
+            op = task.get('context', {}).get('operation_id')
+            for action, name in ACTIONS.items():
+                if kind == name and op and task.get('effect_allowed') is (action == 'return'):
+                    self.show(code, kind, op, (action,))
+        print(f'qr {code} | rfid {code} | snapshot {code} | payment | callbacks | refund | stop', flush=True)
+
+
 def console(commands):
     while True:
         try:
@@ -143,8 +186,8 @@ def console(commands):
             if not args:
                 continue
             password = None
-            if args[0] == 'qr' and len(args) == 2:
-                password = getpass('QR (hidden): ') if sys.stdin.isatty() else input()
+            if args[0] in ('qr', 'rfid') and len(args) == 2:
+                password = getpass(args[0].upper() + ' (hidden): ') if sys.stdin.isatty() else input()
             elif args[0] in ACTIONS and not sys.stdin.isatty() and len(args) == 3:
                 password = input()
             elif args[0] in ACTIONS:
@@ -165,13 +208,14 @@ def operate(args, password, sims, client, ticks):
     check(len(args) >= 2 and args[1] in sims, 'EXPECTED_ACTION_STATION')
     action, code, *params = args
     sim = sims[code]
-    if action == 'qr' and not params and password:
+    if action in ('qr', 'rfid') and not params and password:
+        method = action.upper()
         request_id = str(uuid4())
-        print('QR request', request_id, flush=True)
+        print(method, 'request', request_id, flush=True)
         response = sim.http.post('/v1/device/verifications', headers={'Idempotency-Key': request_id},
-                                 json={'method': 'QR', 'credential': password})
+                                 json={'method': method, 'credential': password})
         response.raise_for_status()
-        check(response.status_code == 201 and response.json()['state'] == 'VERIFIED', 'QR_NOT_VERIFIED')
+        check(response.status_code == 201 and response.json()['state'] == 'VERIFIED', method + '_NOT_VERIFIED')
         print('VERIFIED', response.json()['id'], flush=True)
     elif action == 'snapshot' and not params:
         row = sim.conn.execute("""SELECT id FROM events WHERE sent=1 AND json_extract(body,'$.kind')='SNAPSHOT'
@@ -336,10 +380,12 @@ def run(folder, operator_pipe=False):
     from simulators.payment.main import create_app as provider
     from simulators.device.main import Simulator
 
+    menu = OperatorMenu()
+
     class ManualSimulator(Simulator):
         def handle(self, command):
             # Polling can advertise a command but never actuate it.
-            print(self.code, command['kind'], command['id'], flush=True)
+            menu.command(self.code, command)
 
     policy = approved_policy()
     check(NODE.is_file() and (WEB / 'node_modules/vite/package.json').is_file(), 'NODE_VITE')
@@ -395,6 +441,7 @@ def run(folder, operator_pipe=False):
                      boots={k: s.boot for k, s in sims.items()}, heartbeats=second)
         save(folder / 'ready.json', state)
         print('READY', UI, 'accounts:', folder.relative_to(ROOT) / 'accounts.private.json', flush=True)
+        print('menu S01 | menu S02 | payment | callbacks | refund | stop', flush=True)
         commands = queue.Queue()
         if sys.stdin.isatty() or operator_pipe:
             threading.Thread(target=console, args=(commands,), daemon=True).start()
@@ -419,15 +466,22 @@ def run(folder, operator_pipe=False):
             if args == ['stop']:
                 break
             try:
-                operate(args, password, sims, client, ticks)
+                if args[0] == 'menu':
+                    check(len(args) == 2 and args[1] in sims, 'EXPECTED_MENU_STATION')
+                    menu.display(sims[args[1]])
+                    continue
+                operate(menu.resolve(args), password, sims, client, ticks)
                 if args[0] in ('verify', 'inspect'):
                     watching.add(args[1])
             except (Refused, httpx.HTTPStatusError) as error:
                 reason = str(error) if isinstance(error, Refused) else error.response.status_code
-                if args[0] == 'qr' and reason == 409:
+                if isinstance(error, httpx.HTTPStatusError):
                     try:
-                        if error.response.json().get('code') == 'RECOVERY_FENCE_CONFLICT':
-                            reason = '409 RECOVERY_FENCE_CONFLICT'
+                        code = error.response.json().get('code')
+                        if code in ('RECOVERY_FENCE_CONFLICT', 'ACTIVE_TRANSACTION', 'CREDENTIAL_INVALID',
+                                    'QR_EXPIRED', 'QR_ALREADY_USED', 'QR_STATION_FORBIDDEN',
+                                    'QUIESCENCE_REQUIRED', 'EVENT_STALE', 'VERSION_CONFLICT', 'FORBIDDEN'):
+                            reason = f'{reason} {code}'
                     except (ValueError, AttributeError):
                         pass
                 print('Refused', reason, flush=True)

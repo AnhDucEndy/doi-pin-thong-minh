@@ -51,7 +51,7 @@ def build_router(session, principal, mutation):
             from app.application import compensation as comp
             db=request.app.state.db;swap=service.assets.get_row(current,db,'swap_transactions',swap_id)
             service.authorize(current,db,actor,swap)
-            if comp.latest(current,db,swap_id):return comp.view(current,db,comp.lock(current,db,swap_id))
+            if comp.latest(current,db,swap_id):return comp.view(current,db,comp.lock(current,db,swap_id),include_limits=True)
             if swap['state']=='COMPENSATING':
                 from sqlalchemy import select
                 refunds=db.table('refunds'); payments=db.table('payments')

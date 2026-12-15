@@ -112,6 +112,7 @@ def build_router(session, principal, admin, mutation):
                 prefix='POST_' if any(p['source_kind']=='POST_SIMULATOR' for p in ps) else ''
                 receipt=next((p for p in ps if p['source_kind']==prefix+'SIMULATOR'),None)
                 result['compensation_confirmation']={'protocol_version':comp.PROTOCOL,'operation_id':str(op['id']),
+                    'limits':comp.display_limits(op,ps),
                     'stage':('POST' if prefix else 'PRE') if op['context']['returning'] else 'POSSESSION',
                     'old_serial':op['context']['old_serial'],'closed':swap['state']=='CLOSED_COMPENSATED',
                     'context_hash':op['context_hash'],'receipt_id':str(receipt['id']) if receipt else None,

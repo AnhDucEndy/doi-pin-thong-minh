@@ -2,10 +2,12 @@ export const protocol = 'P8-COMP-0.1';
 type Versions = { expected_version: number; swap_version: number; refund_version: number };
 type Link = { operation_id: string; context_hash: string };
 type Stage = 'POSSESSION' | 'PRE' | 'POST';
-type Projection = Link & { protocol_version: string; stage: Stage; old_serial: string; closed: boolean;
+type Limits = { expires_at: string; proof_deadline: string | null; terminal_ack: boolean };
+type Projection = Link & { limits?: Limits; protocol_version: string; stage: Stage; old_serial: string; closed: boolean;
   confirmed: boolean | null; receipt_id: string | null; receipt_hash: string | null };
 type Proof = { id: string; source_kind: string; payload_hash: string; confirmed: boolean | null; observed_at: string };
 export type View = Partial<Link> & {
+  limits?: Limits;
   state: string; version: number; id?: string; customer_id?: string; swap_id?: string;
   protocol_version?: string; compensation_versions?: Versions; compensation_confirmation?: Projection;
   swap_version?: number; refund_version?: number; expires_at?: string; returning?: boolean;

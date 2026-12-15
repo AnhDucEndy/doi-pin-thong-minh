@@ -66,10 +66,19 @@ export function NoDelivery({ api, id, role, owner, view, refresh }: Props) {
   return <section className="card nd-panel" aria-label="Xác minh chưa giao pin">
     <span className="eyebrow">RECOVERY 0.3 · KIỂM TRA CHỈ ĐỌC</span>
     <h3>{op ? 'Xác minh chưa giao pin ' + op.expected_serial : 'Kiểm tra việc chưa giao pin mới'}</h3>
+    {ctx && <div className={'guide ' + (invalid || rejected || expired || (cert && Date.parse(cert.valid_until) <= now) ? 'stop' : '')}>
+      <strong>{invalid ? 'Dừng để đối soát chứng nhận' : rejected ? 'Có lời chứng từ chối' :
+        cert ? (Date.parse(cert.valid_until) > now ? 'Quản trị viên kiểm tra yêu cầu hoàn tiền' : 'Chứng nhận hết hạn') :
+        expired ? 'Lượt kiểm tra đã hết hạn' : !sim ? 'Chờ thiết bị kiểm tra ngăn cấp' :
+        deadline <= now ? 'Bằng chứng đã cũ' : !tech && !customer ? 'Chờ kỹ thuật viên và khách hàng' :
+        !tech ? 'Chờ kỹ thuật viên' : !customer ? 'Chờ khách hàng' : 'Kỹ thuật viên kiểm tra để cấp chứng nhận'}</strong>
+      {cert && !invalid && <span>Còn {Math.max(0,Math.ceil((Date.parse(cert.valid_until)-now)/1000))} giây</span>}
+      {!cert && !sim && <span>Còn {Math.max(0,Math.ceil((Date.parse(ctx.expires_at)-now)/1000))} giây</span>}
+    </div>}
     <p>Chỉ xác nhận pin cấp chưa được giao cho khách. ACK không chứng minh giao nhận. Thao tác này không hoàn tiền, trả pin cũ hoặc mở ngăn.</p>
     {op && <>
       <p>Phiên <code>{id}</code> · {expired ? 'Lượt kiểm tra đã hết hạn' : 'Hết hạn lúc ' + display(op.expires_at)}</p>
-      <p>Lượt kiểm tra <code>{op.operation_id}</code></p>
+      <details><summary>Mã lượt kiểm tra</summary><code>{op.operation_id}</code></details>
       {projection && <p role="status">{statuses[projection.confirmation_status] ?? 'Chưa rõ trạng thái'}</p>}
       {ctx && <>
         <p>Hồ sơ v{view.version} · Pin mới đã giao: {view.new_pin_delivered} · Pin cũ: {view.old_pin_settled ? 'Đã xử lý' : 'Chưa xử lý'}</p>
@@ -85,9 +94,9 @@ export function NoDelivery({ api, id, role, owner, view, refresh }: Props) {
           Date.parse(cert.valid_until) <= now ? 'Chứng nhận đã hết hạn' : 'Backend đã cấp chứng nhận'}</strong>
           <p>{cert.certificate_id} · hạn {display(cert.valid_until)}</p>
           <p>Backend kiểm tra lại hiệu lực và quyền tại thời điểm quyết định. Nếu đã có Refund, đối soát cùng yêu cầu sau khi có bằng chứng mới. UNKNOWN chỉ truy vấn.</p></div>}
-        {!sim && !expired && role === 'TECHNICIAN' && <p>Chạy <code>verify S01 {ctx.operation_id}</code> với mã trạm thực tế thay cho S01 trong cửa sổ Simulator.</p>}
+        {!sim && !expired && role === 'TECHNICIAN' && <p>Trong Simulator, nhập <code>menu S01</code> với mã trạm thực tế. Chọn verify đúng lượt kiểm tra.</p>}
       </>}
-      {receipt && <p>Biên nhận <code>{receipt}</code></p>}
+      {receipt && <details><summary>Mã biên nhận</summary><code>{receipt}</code></details>}
       <details><summary>Ngữ cảnh và tham chiếu bằng chứng</summary>
         <pre>{JSON.stringify(customerRole ? projection : { context: ctx, proofs: view.proofs, certificate: cert }, null, 2)}</pre>
       </details>

@@ -41,13 +41,13 @@ function AdminDashboard({ api, navigate }: { api: Api; navigate: (view: View) =>
     { key: 'online_stations', label: 'Trạm online', view: 'stations', text: 'Kết nối theo đánh giá hệ thống' },
     { key: 'offline_stations', label: 'Trạm offline', view: 'devices', text: 'Kiểm tra kết nối thiết bị' },
     { key: 'open_alerts', label: 'Cảnh báo chưa đóng', view: 'alerts', text: 'Bao gồm đã đọc, chưa giải quyết' },
-    { key: 'review_swaps', label: 'Phiên cần kiểm tra', view: 'transactions', text: 'REVIEW_REQUIRED theo server' },
+    { key: 'review_swaps', label: 'Phiên cần kiểm tra', view: 'transactions', text: 'Cần đối soát trước khi xử lý' },
   ];
   return <section className="admin-space"><AdminHeading eyebrow="ĐIỀU HÀNH MẠNG LƯỚI" title="Tổng quan vận hành" description="Theo dõi kết nối, cảnh báo và các phiên cần kiểm tra trong môi trường mô phỏng." refresh={dashboard.refresh}/><Feedback loading={dashboard.loading} error={dashboard.error} retry={dashboard.refresh}/>
-    <div className="metric-grid">{metrics.map(metric => <button className="metric-card" key={metric.key} onClick={() => navigate(metric.view)}><span>{metric.label}</span><strong>{dashboard.data ? dashboard.data[metric.key] : '—'}</strong><small>{metric.text}</small><span className="metric-link">Xem chi tiết →</span></button>)}</div>
+    <div className="metric-grid">{metrics.map(metric => <button className="metric-card" data-attention={!!dashboard.data?.[metric.key] && metric.key !== "online_stations"} key={metric.key} onClick={() => navigate(metric.view)}><span>{metric.label}</span><strong>{dashboard.data ? dashboard.data[metric.key] : '—'}</strong><small>{metric.text}</small><span className="metric-link">Xem chi tiết →</span></button>)}</div>
     <p className="hint">Thời điểm đánh giá: {dateTime(dashboard.data?.as_of)}. Khi có lỗi, số liệu trước đó có thể đã cũ.</p>
     <div className="admin-two-columns"><section className="card"><span className="eyebrow">QUY TRÌNH QUẢN TRỊ</span><h3>Quyền đúng, dữ liệu rõ</h3><p>Admin quản lý tài khoản, cấu hình trạm và hồ sơ tài sản. Xử lý cảnh báo bằng chứng thuộc kỹ thuật viên theo phân công.</p><button onClick={() => navigate('accounts')}>Quản lý tài khoản và phân công →</button></section><section className="card"><span className="eyebrow">KHOẢN THU & GIAO NHẬN</span><h3>Đối soát theo phiên</h3><p>UNKNOWN cần xác minh cùng khoản thu. Không tự thu lại, mở cửa khác hoặc suy phiên hoàn tất từ Payment SUCCEEDED.</p><button onClick={() => navigate('transactions')}>Xem giao dịch và khoản thu →</button></section></div>
-    <p className="message">Dashboard hiện chỉ có bốn projection trên. Chưa có API audit-log runtime; không hiển thị nhật ký giả hoặc số liệu doanh thu tự tính.</p>
+    <p className="message">Chọn một chỉ số để xem trạm, thiết bị, cảnh báo hoặc giao dịch liên quan.</p>
   </section>;
 }
 function AdminAlerts({ api, stations }: { api: Api; stations: ReadState<StationAvailability[]> }) {

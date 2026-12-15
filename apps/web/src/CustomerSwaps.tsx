@@ -29,7 +29,7 @@ export function CustomerSwaps({ api, owner, initialStation = '' }: { owner: stri
     <div className="customer-swap-layout"><section aria-label={tab === 'active' ? 'Phiên đang hoạt động' : 'Lịch sử giao dịch'}>
       <Feedback loading={list.loading} error={list.error} retry={list.refresh} empty={!list.data?.items.length && (tab === 'active' ? 'Bạn chưa có phiên đang hoạt động. Đến trạm để xác thực bằng QR hoặc RFID.' : 'Chưa có giao dịch đã kết thúc trong trang này.')}/>
       <div className="swap-list">{list.data?.items.map(swap => <button className={'swap-list-item ' + (selected === swap.id ? 'selected' : '')} key={swap.id} onClick={() => setSelected(swap.id)} aria-pressed={selected === swap.id}>
-        <span className="badge">{swapLabels[swap.state] ?? swap.state}</span><strong>{money(swap.amount_minor, swap.currency)}</strong><span>{dateTime(swap.created_at)}</span><small>Mã phiên: {swap.id}</small><span>Xem chi tiết →</span>
+        <span className="badge">{swapLabels[swap.state] ?? swap.state}</span><strong>{money(swap.amount_minor, swap.currency)}</strong><span>{dateTime(swap.created_at)}</span><small>Phiên · {swap.id.slice(0,8)}</small><span>Xem chi tiết →</span>
       </button>)}</div>
       <div className="pagination"><button disabled={cursors.length === 1 || list.loading} onClick={() => { setCursors(previous => previous.slice(0, -1)); setSelected(''); }}>Trang trước</button><span>Trang {cursors.length}</span><button disabled={!list.data?.next_cursor || list.loading || !!list.error} onClick={() => { setCursors(previous => [...previous, list.data!.next_cursor]); setSelected(''); }}>Trang tiếp</button></div>
       <p className="hint">Theo thứ tự API cung cấp; không sắp xếp lại theo ngày. Mỗi trang tối đa 10 phiên.</p>
@@ -110,7 +110,8 @@ function CustomerSwapDetail({ api, id, owner, onChanged }: { owner: string; api:
     <div className="section-heading"><h3>Chi tiết phiên</h3><button disabled={busy} onClick={detail.refresh}>Tải lại trạng thái phiên</button></div>
     <Feedback loading={detail.loading} error={detail.error || error} retry={detail.refresh}/>
     {swap && <><span className={'badge ' + (swap.state === 'REVIEW_REQUIRED' ? 'muted' : '')}>{swapLabels[swap.state] ?? swap.state}</span>
-      <dl className="detail-grid"><div><dt>Mã phiên</dt><dd>{swap.id}</dd></div><div><dt>Trạm</dt><dd>{swap.station_id}</dd></div><div><dt>Tạo lúc</dt><dd>{dateTime(swap.created_at)}</dd></div><div><dt>Xác thực</dt><dd>{swap.verified_via}</dd></div><div><dt>Phí theo báo giá</dt><dd>{money(swap.amount_minor, swap.currency)}</dd></div><div><dt>Phiên bản dữ liệu</dt><dd>{swap.version}</dd></div></dl>
+      <details className="swap-refs"><summary>Thông tin phiên · {swap.id.slice(0,8)}</summary><dl className="detail-grid"><div><dt>Mã phiên</dt><dd>{swap.id}</dd></div><div><dt>Trạm</dt><dd>{swap.station_id}</dd></div><div><dt>Tạo lúc</dt><dd>{dateTime(swap.created_at)}</dd></div><div><dt>Xác thực</dt><dd>{swap.verified_via}</dd></div><div><dt>Phí theo báo giá</dt><dd>{money(swap.amount_minor, swap.currency)}</dd></div><div><dt>Phiên bản dữ liệu</dt><dd>{swap.version}</dd></div></dl></details>
+      {swap.state === 'REVIEW_REQUIRED' && <CopySwap id={swap.id}/>}
       {!detail.error && swap.compensation_confirmation && swap.customer_id === owner && <Compensation owner={owner} role="CUSTOMER" api={api} id={id} onChange={detail.refresh}/>}
       {!detail.error && !swap.compensation_confirmation && swap.recovery_confirmation?.protocol_version === '0.3' && swap.customer_id === owner &&
         <NoDelivery key={swap.recovery_confirmation.operation_id} view={swap} owner={owner} role="CUSTOMER" api={api} id={id} refresh={detail.refresh}/>}
@@ -120,8 +121,16 @@ function CustomerSwapDetail({ api, id, owner, onChanged }: { owner: string; api:
       {busy && <p role="status">Đang gửi yêu cầu. Không thao tác lặp.</p>}
       {(reserveUnconfirmed || cancelBlocked && !isClosed(swap.state)) && <p className="message" role="status">Kết quả thao tác chưa xác định. Chỉ tải lại trạng thái; không gửi lại yêu cầu.</p>}
       {(swap.state === 'RESERVED' || swap.consented_at) && <Payment api={api} role="CUSTOMER" swap={swap} disabled={busy || detail.loading || !!detail.error || cancelBlocked || reserveUnconfirmed} onChanged={() => { detail.refresh(); onChanged(); }}/>}<SwapProgress swap={swap}/>
-      {swap.return_compartment_id && <p>Ngăn trả pin: <code>{swap.return_compartment_id}</code></p>}{swap.supply_compartment_id && <p>Ngăn nhận pin mới: <code>{swap.supply_compartment_id}</code></p>}
+      {swap.return_compartment_id && <details><summary>Mã ngăn tủ</summary><p>Ngăn trả pin: <code>{swap.return_compartment_id}</code></p>{swap.supply_compartment_id && <p>Ngăn nhận pin mới: <code>{swap.supply_compartment_id}</code></p>}</details>}
       {isClosed(swap.state) && <p className="hint">Kết thúc theo Backend lúc {dateTime(swap.closed_at)}. Giao diện không tự đổi vị trí pin hoặc giải phóng tài nguyên.</p>}
     </>}
   </section>;
+}
+
+function CopySwap({ id }: { id: string }) {
+  const [notice,setNotice] = useState('');
+  return <div className="copy-swap"><button onClick={async () => {
+    try { await navigator.clipboard.writeText(id); setNotice('Đã sao chép. Gửi mã cho nhân viên hỗ trợ.'); }
+    catch { setNotice('Mở thông tin phiên để sao chép mã thủ công.'); }
+  }}>Sao chép mã phiên</button><small role="status">{notice}</small></div>;
 }

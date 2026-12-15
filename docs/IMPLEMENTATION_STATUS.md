@@ -1,5 +1,13 @@
 # Trạng thái triển khai hệ thống đổi pin thông minh
 
+## INT-05 · Giao diện và demo trên PC · 15/12/2026 (+07)
+
+[Hướng dẫn demo](INT05.md). Đã thu gọn điều hướng ba vai trò, bổ sung hướng dẫn từng bước và đếm ngược từ dữ liệu Backend, phân biệt settlement với Terminal ACK. Menu riêng của launcher hiển thị lựa chọn theo số, giữ xác thực phía thiết bị và quyền quyết định của người vận hành. Chỉ khởi động mới. Không tiếp quản phiên cũ.
+
+Bằng chứng local trong `.local/int05-1797349926519/`. Chromium 1440 và 390 px, phiên B3 mới 0012 cho mỗi lần chạy. Thư mục before ghi nhận OLD_RETURN trước sửa, normal xác minh Admin liên kết RFID, thẻ lạ 401, S01 VERIFIED, quét trùng tại S02 bị chặn 409. Swap COMPLETED v7 với một Charge 9.000 VND, một lần trả và một lần lấy pin, giải phóng ba holds. Thư mục after ghi nhận OLD_RETURN v9 và possession ghi nhận OLD_POSSESSION v7, đều CLOSED_COMPENSATED. Mỗi ca bù trừ một Charge và một Refund, không giao pin mới, đúng ba holds được giải phóng, QR bị chặn trước ACK rồi được chấp nhận sau ACK. Chỉ OLD_RETURN có tác động trả pin bù trừ. Một cảnh báo BMS_STALE còn OPEN trên S02-B002 ngoài giao dịch của ca possession, giữ nguyên QUARANTINED. Cả bốn launcher đã dừng.
+
+Nguồn PRE đến chốt OLD_RETURN đo được 10,783 giây trước sửa và 10,160 giây sau sửa. Đây là hai lượt tự động hóa, chưa chứng minh tốc độ thao tác thủ công. Lượt OLD_RETURN dùng bản trước tinh chỉnh câu chữ thông báo ACK cuối, OLD_POSSESSION dùng bản cuối. Python 24/24, Node 86/86, Browser fixture cuối 80/80 và build PASS. Lượt Browser đầu 71/78 do tiêu đề trùng tên, đã xử lý. Không thay đổi giới hạn 15/120 giây hoặc kích hoạt mặc định. S2 giữ 4/8. B1b, B5, 8C final và MVP vẫn mở.
+
 ## INT-04 · Hoàn tiền và bù trừ live · 15/12/2026 (+07)
 
 Trên B3 0012, Chromium chạy ba vai trò qua React và FastAPI với hai schema và bộ ledger riêng. OLD_POSSESSION (b3_test_e38d82eb67974748) kết thúc CLOSED_COMPENSATED v7, case RESOLVED v11, không tác động vật lý. OLD_RETURN (b3_test_21a02680f6fd45da) kết thúc CLOSED_COMPENSATED v9, case RESOLVED v15, một lần nhận pin ban đầu và một lần trả pin bù trừ được cấp phép. Mỗi ca giữ CUSTOMER-B001 cho chủ cũ, không giao pin mới, một Charge và một Refund 9.000 VND cùng SUCCEEDED. Worker xử lý kết quả Refund trực tiếp. Mock ghi sự kiện callback, chưa thử chuyển callback Refund riêng. Mỗi ca giải phóng cả ba holds. Cùng mã QR gặp 409 RECOVERY_FENCE_CONFLICT trước ACK rồi VERIFIED sau ACK. Phiên kiểm tra tiếp theo được hủy trước thanh toán. Denials vẫn chặn swap, operation và command. Không còn outbox chưa chuyển hoặc alert ở hai ca thành công.

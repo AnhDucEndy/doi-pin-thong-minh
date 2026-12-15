@@ -19,6 +19,7 @@ const reasons: Record<string, string> = {
   SWAP_RETURN_EVIDENCE: 'Bằng chứng trả pin chưa đầy đủ, hết hạn hoặc không còn khớp trạng thái hiện tại.',
   SWAP_SUPPLY_INTERLOCK: 'Pin cấp hoặc trạng thái ngăn không còn đủ điều kiện. Pin đã trả vẫn được ghi nhận.',
   SWAP_PICKUP_EVIDENCE: 'Chưa đủ bằng chứng hợp lệ để xác nhận nhận pin. Không cấp thêm pin.',
+  COMMAND_REJECTED: 'Thiết bị đã từ chối lệnh. Vui lòng cung cấp mã phiên cho kỹ thuật viên để kiểm tra.',
   COMMAND_TIMEOUT: 'Hết thời gian chờ lệnh hoặc thao tác vật lý. Chưa xác nhận bàn giao thành công.',
 };
 

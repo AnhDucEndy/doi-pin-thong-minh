@@ -27,3 +27,95 @@ header{gap:12px;flex-wrap:wrap}.brand{max-width:100%}.environment{flex-shrink:0}
 .nd-panel details,.nd-panel label{margin:12px 0}
 .nd-sources{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
 .nd-sources li{display:grid;gap:4px;background:white;border:1px solid #cbded3;padding:12px;border-radius:12px}
+
+/* INT-05: compact role shell, with a single reading order on narrow screens. */
+:root{--ink:#113e36;--lime:#c3f479;--line:#d8e3df;--color-muted:#496059;--color-focus:#007569;background:#f3f7f6;color:var(--ink)}
+.app-shell :is(header,footer,main){max-width:1460px;padding-inline:clamp(16px,3.4vw,48px)}
+.app-shell header{padding-block:18px;border-color:var(--line)}
+.brand-icon{height:42px;width:42px;color:#123e34;background:var(--lime)}
+.environment{font-weight:600;border:1px solid var(--line);padding:7px 12px;border-radius:30px;background:white}
+.app-shell main{padding-block:20px 48px}
+.sr-title{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
+.sign-in main{max-width:1160px;padding-block:clamp(28px,8vh,110px)}
+.login-layout{gap:0;border:1px solid var(--line);border-radius:24px;background:white;overflow:hidden;box-shadow:0 18px 44px #123e3410}
+.login-layout .login-card{border:0;padding:clamp(24px,4vw,56px);align-content:center}
+.login-card h1{font-size:36px;margin-bottom:6px}
+.login-card p{margin:6px 0 24px}
+.login-layout aside{background:radial-gradient(ellipse at 70% 0,#27655b,#103e37 70%);color:white;border-radius:0;padding:32px 10% 42px}
+.login-layout aside p{color:#d6e8e0;margin:4px 0;max-width:420px}
+.locker-art{width:100%;max-height:210px}
+.role-tags span{color:var(--lime);border-color:#679986;font-size:12px}
+.app-shell .profile{margin:0 0 18px;padding:0;border:0;background:none;box-shadow:none;gap:8px}
+.profile>div,.profile p,.module-nav button,.copy-swap{display:flex;align-items:center;gap:10px}
+.profile>div{flex-wrap:wrap}
+.app-shell .profile :is(h2,p){margin:0;font-size:16px}
+.app-shell .profile button{padding:8px 14px;font-size:13px}
+.module-nav svg{flex:none}
+.admin-sidebar,.tech-mode .admin-sidebar{background:#103f37;padding:12px;gap:4px;border:0}
+.admin-sidebar button{color:#e7f4ee;min-height:44px;padding:11px 12px;line-height:1.4}
+.admin-sidebar button:hover{background:#24574f}
+.app-shell .admin-sidebar [aria-current=page]{color:#153930;background:var(--lime)}
+.admin-sidebar button:focus-visible,.primary:focus-visible{outline:3px solid #39ad9f;outline-offset:2px}
+.card,.metric-card,.table-scroll,.slot-card{border-color:var(--line)}
+.card,.metric-card{box-shadow:0 3px 8px #173f3205}
+.admin-frame{grid-template-columns:227px minmax(0,1fr)}
+.admin-space{gap:16px}
+.admin-heading h2{margin:6px 0}
+p,.hint,.eyebrow,small,th,.detail-grid dt{color:var(--color-muted)}
+.badge{font-weight:600;color:#24623e;background:#e1f4e7}
+.badge.muted,.guide.wait{background:#fff2d9;color:#814510}
+.metric-card{gap:10px;padding:20px;align-content:start}
+.metric-card>span:first-child{display:flex;gap:8px;font-size:14px;font-weight:650;align-items:center}
+.metric-card>span:first-child:before{content:"";width:9px;height:9px;border-radius:50%;background:#819a96;flex:none}
+.metric-card[data-attention=true]{background:#fffaee;border-color:#efd4a0}
+.metric-card[data-attention=true]>span:first-child:before{background:#c06419}
+.metric-card:first-child{background:#18574c;color:#fff}
+.metric-card:first-child :is(small,span){color:#eefaf5}
+.metric-card:first-child>span:first-child:before{background:var(--lime)}
+.metric-card:first-child strong{color:var(--lime)}
+.metric-link{font-weight:650}
+.metric-card small{font-size:12px}
+th{background:#edf4f1;text-align:left}
+.admin-space td{padding-block:13px}
+button:hover:not(:disabled){border-color:#52937e}
+summary{cursor:pointer;font-weight:600}
+.customer-mode .module-nav{margin:0 0 20px}
+.customer-space .customer-hero{padding:24px 28px;background:linear-gradient(110deg,#103e36,#1b6356)}
+.customer-hero h2{font-size:32px}
+.customer-space .customer-hero p{color:#e4f6ec}
+.customer-space .customer-summary,.customer-space .qr-panel{padding:18px 24px}
+.customer-space .qr-panel:has(.message){display:block}
+.qr-panel .message{margin-bottom:0}
+.swap-refs,.copy-swap{margin:14px 0;font-size:14px}
+.copy-swap{flex-wrap:wrap}
+.recovery-desk>h2{margin:0}
+.recovery-desk>form{grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;margin:14px 0}
+.recovery-desk>form button{min-height:44px}
+.guide{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;background:#dff0ed;color:#125547;border-radius:10px;padding:12px 14px;margin:14px 0;font-size:14px;font-weight:600}
+.guide span{font-variant-numeric:tabular-nums;background:white;padding:6px 10px;border-radius:7px}
+.guide.ok,.success{background:#e0f5e7;color:#165738}
+.guide.stop,.guide .urgent,.app-shell [role=alert]{color:#8a311e;background:#ffede8}
+[role=alert]{border-radius:10px;padding:12px}
+.comp-panel label{margin:12px 0}
+.comp-panel .message,.nd-panel .message{margin:8px 0}
+.comp-panel .customer-actions,.nd-panel .customer-actions{margin:12px 0}
+.comp-panel,.nd-panel{background:#fff;border:1px solid #bbd5cb;border-left:4px solid #197260}
+.comp-panel ul{font-size:13px;line-height:1.7}
+@media(max-width:1000px){.admin-frame{grid-template-columns:188px minmax(0,1fr)}.admin-sidebar button{font-size:12px;padding-inline:8px}}
+@media(max-width:700px){
+ .admin-frame{grid-template-columns:minmax(0,1fr);gap:16px}
+ .app-shell header{padding-block:12px}.brand-sub{display:none}.brand{font-size:16px;gap:8px}.brand-icon{width:34px;height:34px}
+ .environment{font-size:10px;padding:6px 8px}
+ .app-shell .profile h2{font-size:14px}.profile>div{gap:4px}.profile .badge{display:none}
+ .app-shell .profile{margin-bottom:12px}.app-shell main{padding-top:12px}
+ .module-nav,.tech-mode .admin-sidebar{display:flex;flex-wrap:nowrap;overflow-x:auto;padding:7px;gap:6px;scroll-padding:7px}
+ .module-nav button{flex:none;font-size:13px;gap:6px;min-height:42px}
+ .metric-grid{gap:10px}.metric-card{padding:14px;gap:8px}.metric-card>span:first-child{font-size:13px}
+ .admin-heading{gap:6px}.admin-heading h2{font-size:22px}
+ .recovery-desk>form{grid-template-columns:1fr}
+ .customer-swap-layout:has(.swap-detail) .swap-detail{order:-1}
+ .customer-space .customer-hero,.customer-space .card,.card,.comp-panel,.payment-panel{padding:16px}
+ .customer-space{gap:16px}.customer-hero h2{font-size:26px}.customer-actions button{min-height:44px}
+ .nd-sources{grid-template-columns:1fr}.nd-sources li{display:flex;flex-wrap:wrap;justify-content:space-between}
+ .section-heading{gap:8px}
+}

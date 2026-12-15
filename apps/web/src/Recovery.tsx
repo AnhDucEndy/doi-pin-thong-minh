@@ -120,9 +120,9 @@ export function Recovery({ api, role, owner }: { owner: string; api: Api; role: 
     try { requestFor(record, role, action, note, serial, purpose); return true; } catch { return false; }
   }
   const already = op && sources(op).some(p => p.source_kind === role);
-  return <section className="card">
+  return <section className="card recovery-desk">
     <h2>Recovery — đối soát mô phỏng</h2>
-    <p>UNKNOWN/REVIEW_REQUIRED cần bằng chứng được Backend chấp nhận. Payment SUCCEEDED chưa chứng minh COMPLETED.</p>
+    <p>Dán mã từ chi tiết phiên của khách hàng. Đã thu phí chưa đồng nghĩa với đã giao pin.</p>
     <form onSubmit={e => { e.preventDefault(); void load(identity.trim()); }}>
       <label>ID phiên<input value={identity} disabled={busy} required onChange={e => {
         setIdentity(e.target.value); setLoaded(''); client.reset(); setError(''); setNotice('');

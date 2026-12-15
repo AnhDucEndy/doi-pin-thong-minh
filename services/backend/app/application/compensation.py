@@ -175,7 +175,19 @@ def protected(request,session,actor,key,swap_id,body,status,role,execute):
         body.model_dump(mode='json'),status,lambda:execute(db,state),authorize=authorize)
 
 
-def view(session,db,c):
+def display_limits(op, ps):
+    """Read-only upper bound from the original evidence, never a grant."""
+    observed = [t for p in ps if p['source_kind'] != 'TERMINAL_ACK'
+                for t in (p['observed_at'], p['received_at'])]
+    for p in ps:
+        if p['source_kind'] == 'SIMULATOR':
+            observed.append(datetime.fromisoformat(p['payload']['no_delivery']['observed_at']))
+    return dict(expires_at=op['expires_at'],
+                proof_deadline=min(op['expires_at'], min(observed) + timedelta(seconds=15)) if observed else None,
+                terminal_ack=any(p['source_kind'] == 'TERMINAL_ACK' for p in ps))
+
+
+def view(session,db,c,*,include_limits=False):
     op=c['op']; ps=proofs(session,db,op['id']) if op else []
     return jsonable_encoder(dict(protocol_version=PROTOCOL,case_id=c['case']['id'],swap_id=c['swap']['id'],
         version=c['case']['version'],swap_version=c['swap']['version'],refund_version=c['refund']['version'],
@@ -184,7 +196,8 @@ def view(session,db,c):
         returning=op['context']['returning'] if op else None,
         proofs=[dict(id=p['id'],source_kind=p['source_kind'],payload_hash=p['payload_hash'],
                      confirmed=p['payload'].get('confirm'),observed_at=p['observed_at']) for p in ps],
-        state=c['case']['state'],old_pin_settled=c['case']['old_pin_settled'],new_pin_delivered=c['case']['new_pin_delivered']))
+        state=c['case']['state'],old_pin_settled=c['case']['old_pin_settled'],new_pin_delivered=c['case']['new_pin_delivered'],
+        **({'limits': display_limits(op, ps)} if include_limits and op else {})))
 
 
 def record(request,session,actor,key,swap_id,body):
